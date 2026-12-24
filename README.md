@@ -1,2 +1,41 @@
-# flareui-web
-Website for FlareUI
+# FlareUI Web
+
+A website for the [FlareUI addon](https://github.com/malkkav/FlareUI) and a public profile gallery for World of Warcraft: Forever. Visitors can browse and copy profiles. Players who sign in with Discord can publish a FlareUI export, attach a screenshot, and edit or delete their own submissions.
+
+## Run locally
+
+Use Node.js 24 or newer. The site uses Node’s built-in HTTP server, SQLite, and test runner. There are no packages to install.
+
+```sh
+npm start
+```
+
+Open [http://localhost:3000](http://localhost:3000). The database is created at `data/flareui.sqlite` on first start. Use `npm run dev` to restart on server code changes.
+
+## Enable Discord sign-in
+
+1. Create or select a web application in the [Discord Developer Portal](https://discord.com/developers/applications).
+2. Add `http://localhost:3000/auth/discord/callback` under OAuth2 redirects. The redirect must match the address used to open the site, including its host and port.
+3. Copy `.env.example` to `.env` and set `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` using the application's OAuth2 settings. Restart the site.
+
+The Discord authorization flow requests the `identify` scope. When both credentials are blank, visitors can still read the site and use the public gallery.
+
+## Profile sharing
+
+In WoW: Forever, open `/fui` and choose **Profiles**, then **Export** under **Share Profile**. Publish the complete `FlareUI1:` string at `/profiles/new`. To use a shared profile, copy its import code and choose **Import** in the same section in game.
+
+The site validates the native FlareUI export envelope and stores the original export string. Screenshots are optional and support PNG, JPEG, and WebP up to 2 MiB. Profiles and screenshots persist in SQLite along with Discord sign-in sessions. Discord access tokens are used to look up account identity during sign-in and are kept out of the database.
+
+## Deployment
+
+Run the app on a Node host with a persistent volume. Set `APP_ORIGIN` to the public HTTPS origin and add its exact `/auth/discord/callback` URL to the Discord application. Redirect other hostnames to that origin at the proxy. Set `HOST=0.0.0.0` for a container and point `DATABASE_PATH` to the mounted volume. Use one application instance per database volume. Include the SQLite database in the host’s backups.
+
+## Checks
+
+```sh
+npm test
+```
+
+Tests use temporary SQLite databases, loopback HTTP, and a simulated Discord provider. Validating production sign-in requires your Discord application and callback URL.
+
+Flare artwork is by Clari Turela. In-game imagery is drawn from the FlareUI addon's tour assets and [CurseForge gallery](https://www.curseforge.com/wow/addons/flareui/gallery). Hover previews are animated WebP excerpts of the gallery GIFs. The Edit Mode GIF also supplies close-ups for the Action Bars, Chat, and Damage Meter cards. Marcellus is distributed under the [SIL Open Font License](public/assets/font-license.txt).

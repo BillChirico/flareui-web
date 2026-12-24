@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { test } from 'node:test';
+import { deflateRawSync } from 'node:zlib';
+import { createServer } from '../src/server.js';
+
+const origin = 'http://localhost:3000';
+const author = { id: '100000000000000001', name: 'Flare Tester' };
+const stranger = { id: '100000000000000002', name: 'Another Tester' };
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b0AwAAAAASUVORK5CYII=', 'base64');
+
+async function fixture(t, options = {}) {
+  const server = createServer({ origin, databasePath: ':memory:', ...options });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  return (path, init) => fetch(base + path, { redirect: 'manual', ...init });
+}
+
+function profileForm(title) {
+  const payload = Buffer.from('a2456164646f6e47466c61726555494770726f66696c6580', 'hex');
+  const form = new FormData();
+  form.set('title', title);
+  form.set('description', 'For raids and dungeons.');
+  form.set('category', 'raiding');
+  form.set('code', 'FlareUI1:' + deflateRawSync(payload).toString('base64'));
+  return form;
+}
+
+async function signIn(request, id) {
+  const start = await request('/auth/discord?next=/profiles/new');
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const cookie = start.headers.getSetCookie()[0].split(';')[0];
+  const callback = await request('/auth/discord/callback?state=' + state + '&code=' + id, {
+    headers: { cookie },
+  });
+  assert.equal(callback.status, 303);
+  assert.equal(callback.headers.get('location'), '/profiles/new');
+  return callback.headers.getSetCookie().map((line) => line.split(';')[0]).filter((line) => !line.endsWith('=')).join('; ');
+}
+
+test('the landing page, public gallery, and missing pages work with Discord unconfigured', async (t) => {
+  const request = await fixture(t);
+  const home = await request('/');
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /World of Warcraft: Forever/);
+  const gallery = await request('/profiles');
+  assert.equal(gallery.status, 200);
+  assert.match(await gallery.text(), /profiles/i);
+  assert.equal((await request('/assets/brand.png')).headers.get('content-type'), 'image/png');
+  assert.equal((await request('/src/server.js')).status, 404);
+  assert.equal((await request('/profiles/unknown')).status, 404);
+  assert.equal((await request('/profiles/new')).headers.get('location'), '/login?next=%2Fprofiles%2Fnew');
+});
+
+test('the shared footer links to FlareUI’s Patreon and Ko-fi', async (t) => {
+  const request = await fixture(t);
+  for (const path of ['/', '/profiles']) {
+    const page = await (await request(path)).text();
+    const footer = page.slice(page.indexOf('<footer'));
+    assert.match(footer, /<a href="https:\/\/www\.patreon\.com\/malkkav">Patreon /);
+    assert.match(footer, /<a href="https:\/\/ko-fi\.com\/malkkav">Send a tip on Ko-fi /);
+  }
+});
+
+test('the hero and each feature card offer a locally served animation on demand', async (t) => {
+  const request = await fixture(t);
+  const home = await (await request('/')).text();
+  const previews = [...home.matchAll(/data-motion-src="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(previews, [
+    '/assets/edit-mode-motion.webp',
+    '/assets/unit-frames-motion.webp',
+    '/assets/action-bars-motion.webp',
+    '/assets/map-quests-motion.webp',
+    '/assets/chat-motion.webp',
+    '/assets/damage-meter-motion.webp',
+    '/assets/radial-motion.webp',
+  ]);
+  assert.doesNotMatch(home, /\ssrc="[^"]+-motion\.webp"/);
+
+  for (const path of previews) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('content-type'), 'image/webp', path);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', path);
+    assert.ok(bytes.includes('ANIM'), path);
+    assert.notEqual(bytes.indexOf('ANMF'), bytes.lastIndexOf('ANMF'), path);
+  }
+});
+
+test('page markup selects the version of each client asset that the server is serving', async (t) => {
+  const request = await fixture(t);
+  for (const [path, expected] of [
+    ['/', ['/site.css', '/site.js']],
+    ['/profiles', ['/site.css', '/gallery.css', '/site.js']],
+  ]) {
+    const html = await (await request(path)).text();
+    const assets = [...html.matchAll(/(?:href|src)="(\/(?:site\.(?:css|js)|gallery\.css)\?v=([a-f0-9]{16}))"/g)];
+    assert.deepEqual(assets.map(([, url]) => url.split('?')[0]), expected, path);
+    for (const [, url, version] of assets) {
+      const response = await request(url);
+      assert.equal(response.status, 200, url);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+      assert.equal(version, hash, url);
+    }
+  }
+});
+
+test('Discord requires paired credentials and HTTPS on a public hostname', () => {
+  assert.throws(
+    () => createServer({ databasePath: ':memory:', clientId: '123' }),
+    /both Discord client credentials/,
+  );
+  assert.throws(
+    () => createServer({ origin: 'http://flareui.example', databasePath: ':memory:', clientId: '123', clientSecret: 'secret' }),
+    /HTTPS APP_ORIGIN/,
+  );
+});
+
+test('Discord users can publish, search, edit, and delete their own profile', async (t) => {
+  const request = await fixture(t, {
+    clientId: '100000000000000000',
+    clientSecret: 'test-client-secret',
+    fetchImpl: async (url, options) => {
+      if (String(url).endsWith('/oauth2/token')) {
+        const fields = new URLSearchParams(await new Response(options.body).text());
+        return Response.json({ access_token: fields.get('code'), token_type: 'Bearer' });
+      }
+      const user = options.headers.Authorization?.endsWith(author.id)
+        || new Headers(options.headers).get('authorization')?.endsWith(author.id) ? author : stranger;
+      return Response.json({ id: user.id, username: user.name, global_name: user.name });
+    },
+  });
+  const cookie = await signIn(request, author.id);
+  const otherCookie = await signIn(request, stranger.id);
+  const options = { method: 'POST', headers: { origin, cookie } };
+  const invalid = await request('/profiles/new', { ...options, body: profileForm('<'.repeat(1_000_000)) });
+  assert.equal(invalid.status, 422);
+  assert.ok((await invalid.text()).length < 10_000);
+  const newProfile = profileForm('Bronze <Raid>');
+  newProfile.set('screenshot', new File([pixel], 'cover.png', { type: 'image/png' }));
+  const create = await request('/profiles/new', { ...options, body: newProfile });
+  assert.equal(create.status, 303);
+  const url = create.headers.get('location').split('?')[0];
+  assert.match(url, /^\/profiles\/[a-z0-9-]+$/i);
+
+  const detail = await (await request(url)).text();
+  assert.match(detail, /Bronze &lt;Raid&gt;/);
+  assert.match(detail, /FlareUI1:/);
+  assert.doesNotMatch(detail, /<Raid>/);
+  const image = await request(url + '/image');
+  assert.equal(image.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), pixel);
+  const results = await (await request('/profiles?q=bronze&category=raiding')).text();
+  assert.match(results, /Bronze &lt;Raid&gt;/);
+  assert.equal((await request(url + '/edit', { headers: { cookie: otherCookie } })).status, 404);
+  assert.equal((await request(url + '/delete', { method: 'POST', headers: { origin, cookie: otherCookie } })).status, 404);
+  assert.equal((await request(url + '/delete', { method: 'POST', headers: { origin: 'https://elsewhere.example', cookie } })).status, 403);
+
+  const edit = await request(url + '/edit', { ...options, body: profileForm('Bronze Dungeon') });
+  assert.equal(edit.status, 303);
+  assert.match(await (await request(url)).text(), /Bronze Dungeon/);
+  assert.equal((await request(url + '/image')).status, 200);
+  assert.equal((await request(url + '/delete', options)).status, 303);
+  assert.equal((await request(url)).status, 404);
+});
