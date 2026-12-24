@@ -14,12 +14,13 @@ const publicDirectory = fileURLToPath(new URL('../public/', import.meta.url));
 const defaultDatabase = fileURLToPath(new URL('../data/flareui.sqlite', import.meta.url));
 const maxBodyBytes = 2 * 1024 * 1024 + 256 * 1024 + 32 * 1024;
 const profileRoute = /^\/profiles\/([a-f0-9-]{36})(?:\/(edit|delete|image))?$/;
-const publicRoute = /^\/(?:site\.css|site\.js|gallery\.css|assets\/[a-z0-9-]+\.(?:png|webp|ttf|txt))$/;
+const publicRoute = /^\/(?:site\.css|site\.js|gallery\.css|assets\/[a-z0-9-]+\.(?:png|gif|webp|ttf|txt))$/;
 const nextPages = new Set(['/', '/profiles', '/profiles/new', '/profiles/mine']);
 const types = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png',
+  '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',

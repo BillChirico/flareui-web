@@ -20,6 +20,23 @@ if (copyButton && source && status && label && navigator.clipboard?.writeText) {
   });
 }
 
+// The link also opens the GIF directly when native dialogs or JavaScript are unavailable.
+const preview = document.querySelector('.addon-preview');
+const dialog = document.querySelector('.preview-dialog');
+if (preview && dialog?.showModal) {
+  preview.setAttribute('aria-haspopup', 'dialog');
+  preview.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const image = new Image();
+    image.alt = 'Mira’s typing indicator and reactions in an iTell whisper conversation';
+    image.src = preview.href;
+    dialog.append(image);
+    dialog.addEventListener('close', () => image.remove(), { once: true });
+    dialog.showModal();
+  });
+}
+
 const hoverMotion = matchMedia('(any-hover: hover) and (prefers-reduced-motion: no-preference)');
 
 for (const target of document.querySelectorAll('[data-motion-src]')) {

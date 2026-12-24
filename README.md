@@ -2,7 +2,7 @@
 
 A website for the [FlareUI addon](https://github.com/malkkav/FlareUI) and a public profile gallery for World of Warcraft: Forever. Visitors can browse and copy profiles. Players who sign in with Discord can publish a FlareUI export, attach a screenshot, and edit or delete their own submissions.
 
-The homepage lists [iTell](https://www.curseforge.com/wow/addons/itell) as an optional whisper addon below the FlareUI setup steps. The [iTell logo](https://github.com/BillChirico/iTell/blob/main/media/Logo.png) is served locally under the [MIT license](LICENSE).
+The homepage lists [iTell](https://www.curseforge.com/wow/addons/itell) as an optional whisper addon below the FlareUI setup steps. The [iTell logo](https://github.com/BillChirico/iTell/blob/main/media/Logo.png) and [whisper preview GIF](https://github.com/BillChirico/iTell/blob/main/docs/listing/sidebar-whispers.gif) are served locally under the [MIT license](LICENSE). The preview shows the first frame until hover or manual playback. With reduced motion enabled, only **Play full preview** starts the animation.
 
 ## Run locally
 

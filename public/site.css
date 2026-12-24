@@ -349,18 +349,39 @@ code { color: #ffca95; }
 
 .optional-addon {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1.15fr 1fr;
   align-items: center;
-  gap: 24px;
+  gap: clamp(24px, 4vw, 56px);
   margin-top: 24px;
-  padding: clamp(20px, 3vw, 34px);
+  padding: clamp(20px, 3vw, 40px);
   border: 1px solid var(--line);
   border-radius: 11px;
   background: var(--surface);
 }
-.optional-addon h3 { margin-block: 6px; font: 2rem/1.15 var(--heading); }
-.optional-addon p:not(.eyebrow) { max-width: 64ch; font-size: .95rem; }
-.addon-links { display: grid; justify-items: center; gap: 12px; font-size: .88rem; }
+.addon-heading { display: flex; align-items: center; gap: 16px; }
+.addon-heading h3 { margin-top: 6px; font: 2.4rem/1.1 var(--heading); }
+.addon-copy > p { margin-block: 18px 24px; max-width: 54ch; }
+.addon-links { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; font-size: .88rem; }
+.addon-preview { display: grid; justify-items: center; gap: 10px; font-size: .85rem; }
+.addon-preview .feature-media {
+  width: 100%;
+  aspect-ratio: 1440 / 980;
+  border: 1px solid #55402f;
+  border-radius: 10px;
+  background: #14181e;
+}
+.addon-preview .feature-media img { padding: 0; }
+.addon-preview:hover .feature-media { border-color: var(--accent); }
+.preview-dialog {
+  width: min(96vw, 1200px, calc((94dvh - 80px) * 1440 / 980));
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid #55402f;
+  border-radius: 12px;
+}
+.preview-dialog::backdrop { background: #060403df; }
+.preview-dialog form { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.preview-dialog img { width: 100%; aspect-ratio: 1440 / 980; }
 
 .site-footer { background: #15110e; border-top: 1px solid #392b21; }
 .footer-grid { display: grid; grid-template-columns: 1fr minmax(125px, 180px) minmax(125px, 180px); gap: 24px; padding: 37px 0 30px; }
@@ -426,9 +447,11 @@ code { color: #ffca95; }
   .profiles-copy { padding-right: 4px; }
   .promo-mascot img { width: 87%; }
   .install-grid { grid-template-columns: 1fr; gap: 10px; }
-  .optional-addon { grid-template-columns: 1fr; justify-items: center; gap: 14px; text-align: center; }
-  .optional-addon .eyebrow { justify-content: center; }
-  .optional-addon img { width: 64px; height: 64px; }
+  .optional-addon { grid-template-columns: 1fr; text-align: center; }
+  .addon-heading, .addon-links { justify-content: center; }
+  .addon-heading { text-align: left; }
+  .addon-heading img { width: 56px; height: 56px; }
+  .addon-copy > p { margin-inline: auto; }
 }
 @media (max-width: 455px) {
   .wrap { width: calc(100% - 32px); }

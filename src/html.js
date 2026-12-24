@@ -13,6 +13,7 @@ const paths = {
   'arrow-right': '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   'arrow-up-right': '<path d="M7 17 17 7M7 7h10v10"/>',
   download: '<path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/>',
+  play: '<path d="M6 4v16l13-8Z" fill="currentColor"/>',
   discord: '<path fill="currentColor" stroke="none" d="M19.7 5.3a18.2 18.2 0 0 0-4.5-1.4l-.6 1.1a16.8 16.8 0 0 0-5.2 0l-.6-1.1a18 18 0 0 0-4.5 1.4C1.5 9.4.8 13.5 1.2 17.5a18 18 0 0 0 5.5 2.8l1.2-1.8-1.8-.9.4-.3c3.5 1.6 7.4 1.6 10.9 0l.5.3-1.8.9 1.2 1.8a18 18 0 0 0 5.5-2.8c.5-4.7-.8-8.8-3.1-12.2ZM8.4 14.9c-1 0-1.9-.9-1.9-2s.8-2 1.9-2c1 0 1.8.9 1.8 2s-.8 2-1.8 2Zm7.2 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.9.9 1.9 2-.9 2-1.9 2Z"/>',
   github: '<path fill="currentColor" stroke="none" d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.9c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.7.1-.6.1-.6 1 .1 1.6 1.1 1.6 1.1.9 1.5 2.4 1.1 2.9.9.1-.6.4-1.1.7-1.3-2.2-.3-4.6-1.1-4.6-4.9 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.6 0 0 .9-.3 2.8 1a9.8 9.8 0 0 1 5.1 0c1.9-1.3 2.8-1 2.8-1 .5 1.3.2 2.3.1 2.6.7.7 1 1.6 1 2.7 0 3.8-2.3 4.6-4.6 4.9.4.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A10 10 0 0 0 12 2Z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -181,16 +182,27 @@ export function homeView() {
       <li><h3>Make it yours</h3><p>Move frames in Blizzard’s Edit Mode or <a href="/profiles">import a community profile</a>.</p></li>
     </ol>
     <aside class="optional-addon" id="itell" aria-labelledby="itell-title">
-      <img src="/assets/itell.png" alt="" width="84" height="84" loading="lazy">
-      <div>
-        <p class="eyebrow"><span class="eyebrow-mark"></span> Optional addon</p>
-        <h3 id="itell-title">iTell</h3>
+      <div class="addon-copy">
+        <div class="addon-heading">
+          <img src="/assets/itell.png" alt="" width="72" height="72" loading="lazy">
+          <div>
+            <p class="eyebrow"><span class="eyebrow-mark"></span> Optional addon</p>
+            <h3 id="itell-title">iTell</h3>
+          </div>
+        </div>
         <p>Keep character and Battle.net whispers in one window. Search past messages or switch chats without losing your draft.</p>
+        <div class="addon-links">
+          <a class="button button-secondary" href="${links.itellCurseforge}">Get iTell on CurseForge ${icon('arrow-up-right', 16)}</a>
+          <a class="text-link" href="${links.itellGithub}">${icon('github', 17)} iTell on GitHub</a>
+        </div>
       </div>
-      <div class="addon-links">
-        <a class="button button-secondary" href="${links.itellCurseforge}">Get iTell on CurseForge ${icon('arrow-up-right', 16)}</a>
-        <a class="text-link" href="${links.itellGithub}">${icon('github', 17)} iTell on GitHub</a>
-      </div>
+      <a class="addon-preview" href="/assets/sidebar-whispers.gif" data-motion-src="/assets/sidebar-whispers.gif">
+        <span class="feature-media"><img src="/assets/itell-preview.png" width="1440" height="980" alt="iTell conversation sidebar and whispers with Mira Vale" loading="lazy"></span>
+        <span class="text-link">${icon('play', 14)} Play full preview</span>
+      </a>
+      <dialog class="preview-dialog" aria-label="iTell preview">
+        <form method="dialog"><button class="button button-secondary" autofocus>Close ${icon('x', 16)}</button></form>
+      </dialog>
     </aside>
   </div>
 </section>`;

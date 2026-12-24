@@ -69,6 +69,24 @@ test('Get Started offers iTell separately from the FlareUI setup steps', async (
   assert.equal((await request('/assets/itell.png')).headers.get('content-type'), 'image/png');
 });
 
+test('the iTell preview serves a still frame and links to the animated GIF on demand', async (t) => {
+  const request = await fixture(t);
+  const home = await (await request('/')).text();
+  const addon = home.split('id="itell"')[1].split('</aside>')[0];
+  assert.match(addon, /src="\/assets\/itell-preview\.png"/);
+  assert.equal((await request('/assets/itell-preview.png')).headers.get('content-type'), 'image/png');
+  const gif = '/assets/sidebar-whispers.gif';
+  assert.ok(addon.includes(`href="${gif}"`));
+  assert.ok(addon.includes(`data-motion-src="${gif}"`));
+  assert.doesNotMatch(home, /\ssrc="[^"]+\.gif"/);
+  const response = await request(gif);
+  assert.equal(response.headers.get('content-type'), 'image/gif');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.toString('ascii', 0, 6), 'GIF89a');
+  const frameControl = Buffer.from([0x21, 0xf9, 0x04]);
+  assert.notEqual(bytes.indexOf(frameControl), bytes.lastIndexOf(frameControl));
+});
+
 test('the shared footer links to FlareUI’s Patreon and Ko-fi', async (t) => {
   const request = await fixture(t);
   for (const path of ['/', '/profiles']) {
@@ -82,7 +100,7 @@ test('the shared footer links to FlareUI’s Patreon and Ko-fi', async (t) => {
 test('the hero and each feature card offer a locally served animation on demand', async (t) => {
   const request = await fixture(t);
   const home = await (await request('/')).text();
-  const previews = [...home.matchAll(/data-motion-src="([^"]+)"/g)].map((match) => match[1]);
+  const previews = [...home.matchAll(/data-motion-src="([^"]+\.webp)"/g)].map((match) => match[1]);
   assert.deepEqual(previews, [
     '/assets/edit-mode-motion.webp',
     '/assets/unit-frames-motion.webp',
