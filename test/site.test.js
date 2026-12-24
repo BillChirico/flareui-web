@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
+import { profileLimits } from '../src/community.js';
 import { createServer } from '../src/server.js';
 
 const origin = 'http://localhost:3000';
@@ -29,7 +30,7 @@ function profileForm(title) {
   return form;
 }
 
-async function signIn(request, id) {
+async function signIn(request, id, name) {
   const start = await request('/auth/discord?next=/profiles/new');
   const state = new URL(start.headers.get('location')).searchParams.get('state');
   const cookie = start.headers.getSetCookie()[0].split(';')[0];
@@ -38,7 +39,31 @@ async function signIn(request, id) {
   });
   assert.equal(callback.status, 303);
   assert.equal(callback.headers.get('location'), '/profiles/new');
-  return callback.headers.getSetCookie().map((line) => line.split(';')[0]).filter((line) => !line.endsWith('=')).join('; ');
+  const session = callback.headers.getSetCookie().map((line) => line.split(';')[0]).filter((line) => !line.endsWith('=')).join('; ');
+  if (name) assert.equal((await post(request, '/account', session, { name })).status, 303);
+  return session;
+}
+
+function post(request, path, cookie, fields = {}) {
+  return request(path, { method: 'POST', headers: { origin, cookie }, body: new URLSearchParams(fields) });
+}
+
+// Each Discord account's display name is "Private <id>", which must never reach a page.
+const discord = {
+  clientId: '100000000000000000',
+  clientSecret: 'test-client-secret',
+  fetchImpl: async (url, options) => {
+    if (String(url).endsWith('/oauth2/token')) {
+      const fields = new URLSearchParams(await new Response(options.body).text());
+      return Response.json({ access_token: fields.get('code'), token_type: 'Bearer' });
+    }
+    const id = new Headers(options.headers).get('authorization').split(' ')[1];
+    return Response.json({ id, username: 'private' + id, global_name: 'Private ' + id });
+  },
+};
+
+async function publish(request, cookie, title) {
+  return request('/profiles/new', { method: 'POST', headers: { origin, cookie }, body: profileForm(title) });
 }
 
 test('the landing page, public gallery, and missing pages work with Discord unconfigured', async (t) => {
@@ -96,17 +121,26 @@ test('the shared footer links to FlareUI’s Patreon and Ko-fi', async (t) => {
   for (const path of ['/', '/profiles']) {
     const page = await (await request(path)).text();
     const footer = page.slice(page.indexOf('<footer'));
-    assert.match(footer, /<a href="https:\/\/www\.patreon\.com\/malkkav">Patreon /);
+    assert.match(footer, /<a href="https:\/\/www\.patreon\.com\/malkkav">Support on Patreon /);
     assert.match(footer, /<a href="https:\/\/ko-fi\.com\/malkkav">Send a tip on Ko-fi /);
   }
 });
 
-test('the hero and each feature card offer a locally served animation on demand', async (t) => {
+test('the home page asks for support right after the community profiles', async (t) => {
   const request = await fixture(t);
   const home = await (await request('/')).text();
-  const previews = [...home.matchAll(/data-motion-src="([^"]+\.webp)"/g)].map((match) => match[1]);
+  const order = ['class="profiles-promo', 'id="support"', 'id="install"'].map((mark) => home.indexOf(mark));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2]);
+  const support = home.slice(order[1], order[2]);
+  assert.ok(support.includes('href="https://www.patreon.com/malkkav"'));
+  assert.ok(support.includes('href="https://ko-fi.com/malkkav"'));
+});
+
+test('each feature card offers a locally served animation, and two play by themselves', async (t) => {
+  const request = await fixture(t);
+  const home = await (await request('/')).text();
+  const previews = [...home.matchAll(/(?:data-motion-src|\ssrc)="([^"]+-motion\.webp)"/g)].map((match) => match[1]);
   assert.deepEqual(previews, [
-    '/assets/edit-mode-motion.webp',
     '/assets/unit-frames-motion.webp',
     '/assets/action-bars-motion.webp',
     '/assets/map-quests-motion.webp',
@@ -114,7 +148,9 @@ test('the hero and each feature card offer a locally served animation on demand'
     '/assets/damage-meter-motion.webp',
     '/assets/radial-motion.webp',
   ]);
-  assert.doesNotMatch(home, /\ssrc="[^"]+-motion\.webp"/);
+  assert.deepEqual(home.match(/\ssrc="[^"]+-motion\.webp"/g), [
+    ' src="/assets/unit-frames-motion.webp"', ' src="/assets/radial-motion.webp"',
+  ]);
 
   for (const path of previews) {
     const response = await request(path);
@@ -171,8 +207,8 @@ test('Discord users can publish, search, edit, and delete their own profile', as
       return Response.json({ id: user.id, username: user.name, global_name: user.name });
     },
   });
-  const cookie = await signIn(request, author.id);
-  const otherCookie = await signIn(request, stranger.id);
+  const cookie = await signIn(request, author.id, author.name);
+  const otherCookie = await signIn(request, stranger.id, stranger.name);
   const options = { method: 'POST', headers: { origin, cookie } };
   const form = await (await request('/profiles/new', { headers: { cookie } })).text();
   assert.match(form, /name="resolution"[^>]*list="resolutions"/);
@@ -181,7 +217,7 @@ test('Discord users can publish, search, edit, and delete their own profile', as
   assert.match(form, /<textarea name="editModeCode"/);
   const invalid = await request('/profiles/new', { ...options, body: profileForm('<'.repeat(1_000_000)) });
   assert.equal(invalid.status, 422);
-  assert.ok((await invalid.text()).length < 10_000);
+  assert.ok((await invalid.text()).length < 12_000);
   const newProfile = profileForm('Bronze <Raid>');
   newProfile.set('resolution', '3440x1440');
   const layout = '5 0 1 0 0 0 0 7 UIParent -189.5 84.0 -1 ##$$%,&%';
@@ -235,4 +271,131 @@ test('Discord users can publish, search, edit, and delete their own profile', as
   assert.equal((await request(url + '/image')).status, 200);
   assert.equal((await request(url + '/delete', options)).status, 303);
   assert.equal((await request(url)).status, 404);
+});
+
+test('members share under a chosen site name, and their Discord name never appears', async (t) => {
+  const request = await fixture(t, discord);
+  const cookie = await signIn(request, author.id);
+  assert.equal((await request('/profiles/new', { headers: { cookie } })).headers.get('location'), '/account?next=%2Fprofiles%2Fnew');
+  assert.equal((await publish(request, cookie, 'Too early')).headers.get('location'), '/account?next=%2Fprofiles%2Fnew');
+  const account = await (await request('/account', { headers: { cookie } })).text();
+  assert.doesNotMatch(account, /Private 1/);
+
+  for (const name of ['x', '   ', 'a'.repeat(33), '<b>', 'Bad\u202Ename', 'Malkkav', 'M.a l-kkav', 'FlareUI']) {
+    assert.equal((await post(request, '/account', cookie, { name })).status, 422, name);
+  }
+  const saved = await post(request, '/account?next=/profiles/new', cookie, { name: 'Éclat  Two' });
+  assert.equal(saved.headers.get('location'), '/profiles/new');
+  assert.equal((await post(request, '/account?next=https://elsewhere.example', cookie, { name: 'Éclat Two' })).headers.get('location'), '/profiles/mine');
+
+  const other = await signIn(request, stranger.id);
+  assert.equal((await post(request, '/account', other, { name: 'éCLAT two' })).status, 422);
+
+  const url = (await publish(request, cookie, 'Named')).headers.get('location').split('?')[0];
+  assert.match(await (await request(url)).text(), /Éclat Two/);
+  await post(request, '/account', cookie, { name: 'New Name' });
+  for (const page of [url, '/profiles']) {
+    const html = await (await request(page, { headers: { cookie } })).text();
+    assert.match(html, /New Name/);
+    assert.doesNotMatch(html, /Éclat|Private 1|private1/);
+  }
+});
+
+test('new profiles are limited per day', async (t) => {
+  const request = await fixture(t, discord);
+  const cookie = await signIn(request, author.id, 'Busy');
+  for (let index = 0; index < profileLimits.perDay; index++) {
+    assert.equal((await publish(request, cookie, 'Setup ' + index)).status, 303);
+  }
+  assert.equal((await publish(request, cookie, 'One more')).status, 429);
+  assert.equal((await request('/profiles/new', { headers: { cookie } })).status, 429);
+});
+
+test('moderators review reports, delete profiles, and ban authors', async (t) => {
+  const moderator = '100000000000000009';
+  const request = await fixture(t, { ...discord, adminIds: [moderator] });
+  const admin = await signIn(request, moderator, 'Malkkav');
+  const cookie = await signIn(request, author.id, 'Author');
+  const other = await signIn(request, stranger.id);
+  const create = async (title) => (await publish(request, cookie, title)).headers.get('location').split('?')[0];
+  const first = await create('First');
+  const second = await create('Second');
+
+  assert.equal((await request(first + '/report', { method: 'POST', headers: { origin } })).headers.get('location'), '/login?next=%2Fprofiles');
+  assert.equal((await post(request, first + '/report', cookie, { reason: 'My own' })).status, 404);
+  assert.equal((await post(request, first + '/report', other, { reason: '' })).status, 422);
+  assert.equal((await post(request, first + '/report', other, { reason: 'Old reason' })).status, 303);
+  assert.equal((await post(request, first + '/report', other, { reason: 'Rude <picture>' })).status, 303);
+
+  for (const headers of [{}, { cookie }, { cookie: other }]) {
+    assert.equal((await request('/admin', { headers })).status, 404);
+    const page = await (await request(first, { headers })).text();
+    assert.doesNotMatch(page, /Ban author|Rude/);
+  }
+  assert.equal((await post(request, first + '/ban', other)).status, 404);
+  assert.equal((await post(request, first + '/delete', other)).status, 404);
+  assert.equal((await post(request, '/admin/dismiss', other, { id: first.split('/')[2] })).status, 404);
+
+  const queue = async () => (await request('/admin', { headers: { cookie: admin } })).text();
+  assert.match(await queue(), /Rude &lt;picture&gt;/);
+  assert.doesNotMatch(await queue(), /Old reason/);
+  await post(request, '/admin/dismiss', admin, { id: first.split('/')[2] });
+  assert.match(await queue(), /No open reports/);
+
+  // Deleting a profile clears its reports.
+  await post(request, first + '/report', other, { reason: 'Again' });
+  assert.equal((await post(request, first + '/delete', admin)).status, 303);
+  assert.equal((await request(first)).status, 404);
+  assert.match(await queue(), /No open reports/);
+
+  assert.equal((await post(request, second + '/ban', admin)).status, 303);
+  assert.equal((await request(second)).status, 404);
+  assert.equal((await publish(request, cookie, 'Back again')).status, 403);
+  assert.equal((await post(request, '/account', cookie, { name: 'Someone else' })).status, 403);
+  await post(request, '/admin/unban', admin, { id: author.id });
+  assert.match(await queue(), /Nobody is banned/);
+  assert.equal((await publish(request, cookie, 'Back again')).status, 303);
+});
+
+test('moderators cannot be banned, and their IDs must be numeric', async (t) => {
+  const request = await fixture(t, { ...discord, adminIds: [author.id, stranger.id] });
+  const cookie = await signIn(request, author.id, 'Malkkav');
+  const other = await signIn(request, stranger.id, 'Second');
+  const url = (await publish(request, cookie, 'Mine')).headers.get('location').split('?')[0];
+  assert.equal((await post(request, url + '/ban', other)).status, 404);
+  assert.equal((await request(url)).status, 200);
+  assert.throws(() => createServer({ databasePath: ':memory:', adminIds: ['malkkav'] }), /numeric/);
+});
+
+test('shared links carry a title, description, and picture', async (t) => {
+  const request = await fixture(t, discord);
+  const cookie = await signIn(request, author.id, 'Author');
+  const home = await (await request('/')).text();
+  assert.ok(home.includes(`<meta property="og:image" content="${origin}/assets/social.webp">`));
+  assert.equal((await request('/assets/social.webp')).headers.get('content-type'), 'image/webp');
+  assert.ok(home.includes('id="discord"'));
+
+  const form = profileForm('Preview "quoted"');
+  form.set('screenshot', new File([pixel], 'cover.png', { type: 'image/png' }));
+  const created = await request('/profiles/new', { method: 'POST', headers: { origin, cookie }, body: form });
+  const url = created.headers.get('location').split('?')[0];
+  const page = await (await request(url + '?saved=1')).text();
+  assert.ok(page.includes('<meta property="og:title" content="Preview &quot;quoted&quot;">'));
+  assert.ok(page.includes(`<meta property="og:url" content="${origin}${url}">`));
+  assert.ok(page.includes(`<meta property="og:image" content="${origin}${url}/image">`));
+});
+
+test('the hero shows its first picture without scripts and lists the rest for the slideshow', async (t) => {
+  const request = await fixture(t);
+  const home = await (await request('/')).text();
+  const hero = home.slice(home.indexOf('data-slides>'), home.indexOf('</figure>'));
+  const images = [...hero.matchAll(/<img src="([^"]+)"[^>]*>/g)];
+  assert.deepEqual(images.map(([, src]) => src), [
+    '/assets/hero-world.webp', '/assets/hero-before-after.webp', '/assets/hero-make-it-yours.webp',
+  ]);
+  assert.deepEqual(images.map(([tag]) => tag.includes('is-active')), [true, false, false]);
+  assert.deepEqual(images.map(([tag]) => tag.includes('aria-hidden="true"')), [false, true, true]);
+  assert.match(hero, /data-slide-controls hidden/);
+  assert.equal([...hero.matchAll(/data-slide-to=/g)].length, images.length);
+  for (const [, src] of images) assert.equal((await request(src)).headers.get('content-type'), 'image/webp', src);
 });

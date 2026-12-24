@@ -694,3 +694,14 @@
     transition: none;
   }
 }
+
+/* Site names, reports, and moderation */
+.account-form { max-width: 34rem; }
+.profile-delete .account-form { margin-top: .9rem; }
+.profile-report-note { margin-top: 1.8rem; font-size: .9rem; }
+.admin-section { margin-top: 2.2rem; }
+.admin-list { display: grid; gap: 1rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.admin-list ul { margin: .8rem 0 1.1rem; padding-inline-start: 1.2rem; overflow-wrap: anywhere; }
+.admin-list time { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.admin-list h3 { font: 1.3rem/1.2 var(--heading); overflow-wrap: anywhere; }
+.admin-list p + form { margin-top: .9rem; }

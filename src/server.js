@@ -6,14 +6,16 @@ import { dirname, extname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { createAuth } from './auth.js';
-import { galleryView, profileFormView, profileView } from './gallery.js';
+import { CommunityInputError, createCommunity } from './community.js';
+import { accountView, adminView, galleryView, profileFormView, profileView } from './gallery.js';
 import { homeView, loginView, messageView, page, privacyView } from './html.js';
 import { categories, createProfileStore, maxCodeLength, ProfileInputError } from './profiles.js';
 
 const publicDirectory = fileURLToPath(new URL('../public/', import.meta.url));
 const defaultDatabase = fileURLToPath(new URL('../data/flareui.sqlite', import.meta.url));
 const maxBodyBytes = 2 * 1024 * 1024 + 2 * maxCodeLength + 32 * 1024;
-const profileRoute = /^\/profiles\/([a-f0-9-]{36})(?:\/(edit|delete|image))?$/;
+const maxFieldsBytes = 16 * 1024;
+const profileRoute = /^\/profiles\/([a-f0-9-]{36})(?:\/(edit|delete|image|report|ban))?$/;
 const publicRoute = /^\/(?:site\.css|site\.js|gallery\.css|assets\/[a-z0-9-]+\.(?:png|gif|webp|ttf|txt))$/;
 const nextPages = new Set(['/', '/profiles', '/profiles/new', '/profiles/mine']);
 const types = {
@@ -130,11 +132,31 @@ async function readProfileForm(req, origin) {
   return fields;
 }
 
+// Small text-only forms, such as a site name or a report.
+async function readFields(req) {
+  if (!/^application\/x-www-form-urlencoded\b/i.test(req.headers['content-type'] ?? '')) {
+    req.resume();
+    throw new FormError('Send this using the form on the site.', 415);
+  }
+  let length = 0;
+  const chunks = [];
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    length += chunk.length;
+    if (length > maxFieldsBytes) {
+      req.resume();
+      throw new FormError('The submission is too large.', 413);
+    }
+    chunks.push(chunk);
+  }
+  return new URLSearchParams(Buffer.concat(chunks, length).toString('utf8'));
+}
+
 export function createServer({
   origin = 'http://localhost:3000',
   databasePath = defaultDatabase,
   clientId,
   clientSecret,
+  adminIds = [],
   fetchImpl,
 } = {}) {
   const appUrl = new URL(origin);
@@ -147,12 +169,16 @@ export function createServer({
   if (clientId && appUrl.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(appUrl.hostname)) {
     throw new Error('Discord sign-in requires an HTTPS APP_ORIGIN outside localhost.');
   }
+  if (adminIds.some((id) => !/^[1-9][0-9]{0,19}$/.test(id))) {
+    throw new Error('ADMIN_DISCORD_IDS must be numeric Discord user IDs separated by commas.');
+  }
   origin = appUrl.origin;
 
   if (databasePath !== ':memory:') mkdirSync(dirname(resolve(databasePath)), { recursive: true });
   const db = new DatabaseSync(databasePath);
   db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
   const store = createProfileStore(db);
+  const community = createCommunity(db, { adminIds });
   const auth = createAuth({ db, origin, clientId, clientSecret, fetchImpl });
 
   async function handle(req, res) {
@@ -161,12 +187,12 @@ export function createServer({
     const { pathname: path, searchParams } = url;
     const method = req.method;
     const read = method === 'GET' || method === 'HEAD';
-    const user = auth.userFor(req);
+    const user = community.identify(auth.userFor(req));
     const render = async (options, status = 200) => {
       const styles = options.active === 'profiles' ? ['/site.css', '/gallery.css'] : ['/site.css'];
       // Read versions when rendering so changes to public files also work without a server restart.
       const [script, ...stylesheets] = await Promise.all(['/site.js', ...styles].map(versionedAsset));
-      const markup = page({ user, ...options, script, stylesheets });
+      const markup = page({ user, origin, path, ...options, script, stylesheets });
       res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(method === 'HEAD' ? undefined : markup);
     };
@@ -177,6 +203,13 @@ export function createServer({
       active: 'profiles',
       content: profileFormView({ categories, ...options }),
     }, status);
+
+    const showAccount = (options = {}, status = 200) => render({
+      title: 'Site Name',
+      active: 'profiles',
+      content: accountView({ user, ...options }),
+    }, status);
+    const showBanned = () => showMessage(403, 'Sharing is turned off', 'This account can’t share profiles or send reports. Contact us on Discord if you think this is a mistake.');
 
     // The session cookie authorizes writes. A matching Origin also binds each form to this site.
     if (method === 'POST' && req.headers.origin !== origin) {
@@ -222,6 +255,48 @@ export function createServer({
       });
     }
 
+    if (path === '/account' && (read || method === 'POST')) {
+      if (!user) {
+        req.resume();
+        return redirect(res, loginPath('/profiles/mine'));
+      }
+      const requested = searchParams.get('next');
+      const next = nextPages.has(requested) ? requested : '/profiles/mine';
+      if (read) return showAccount({ next });
+      if (user.banned) {
+        req.resume();
+        return showBanned();
+      }
+      let name = '';
+      try {
+        name = (await readFields(req)).get('name') ?? '';
+        community.setName(user.id, name);
+        return redirect(res, next);
+      } catch (error) {
+        if (!(error instanceof CommunityInputError || error instanceof FormError)) throw error;
+        return showAccount({ next, name: name.slice(0, 64), error: error.message }, error.status ?? 422);
+      }
+    }
+    if (user?.admin && read && path === '/admin') {
+      return render({
+        title: 'Moderation',
+        active: 'profiles',
+        content: adminView({ reports: community.reports(), banned: community.banned() }),
+      });
+    }
+    if (user?.admin && method === 'POST' && (path === '/admin/dismiss' || path === '/admin/unban')) {
+      let id;
+      try {
+        id = (await readFields(req)).get('id') ?? '';
+      } catch (error) {
+        if (!(error instanceof FormError)) throw error;
+        return showMessage(error.status, 'Request not completed', error.message);
+      }
+      if (path === '/admin/dismiss') community.dismissReports(id);
+      else community.unban(id);
+      return redirect(res, '/admin');
+    }
+
     const match = path.match(profileRoute);
     const [, id, action] = match ?? [];
     if (read && action === 'image') {
@@ -236,19 +311,47 @@ export function createServer({
       return render({
         title: profile.title,
         description: profile.description || 'A community profile for the FlareUI addon.',
+        image: profile.hasImage ? `/profiles/${profile.id}/image` : undefined,
         active: 'profiles',
         content: profileView({
           profile,
           categoryLabel: categories.find(({ id }) => id === profile.category)?.label,
           user,
           saved: user?.id === profile.authorId && searchParams.get('saved') === '1',
+          reported: Boolean(user) && searchParams.get('reported') === '1',
         }),
       });
     }
     if (method === 'POST' && action === 'delete') {
       req.resume();
       if (!user) return redirect(res, loginPath('/profiles/mine'));
-      return store.remove(id, user.id) ? redirect(res, '/profiles/mine') : notFound();
+      if (store.remove(id, user.id)) return redirect(res, '/profiles/mine');
+      return user.admin && community.removeProfile(id) ? redirect(res, '/admin') : notFound();
+    }
+    if (method === 'POST' && action === 'ban') {
+      req.resume();
+      return user?.admin && community.banAuthor(id) ? redirect(res, '/admin') : notFound();
+    }
+    if (method === 'POST' && action === 'report') {
+      if (!user || user.banned) {
+        req.resume();
+        return user ? showBanned() : redirect(res, loginPath('/profiles'));
+      }
+      const profile = store.get(id);
+      if (!profile || profile.authorId === user.id) {
+        req.resume();
+        return notFound();
+      }
+      try {
+        const reason = (await readFields(req)).get('reason');
+        // The profile may have been deleted while the report was being sent.
+        if (!store.get(id)) return notFound();
+        community.report(id, user, reason);
+        return redirect(res, `/profiles/${id}?reported=1`);
+      } catch (error) {
+        if (!(error instanceof CommunityInputError || error instanceof FormError)) throw error;
+        return showMessage(error.status ?? 422, 'Report not sent', error.message);
+      }
     }
     if ((read || method === 'POST') && (path === '/profiles/new' || action === 'edit')) {
       if (!user) {
@@ -260,11 +363,28 @@ export function createServer({
         req.resume();
         return notFound();
       }
+      if (user.banned) {
+        req.resume();
+        return showBanned();
+      }
+      if (!user.name) {
+        req.resume();
+        return redirect(res, '/account?next=' + encodeURIComponent(id ? '/profiles/mine' : '/profiles/new'));
+      }
+      const blocked = id ? '' : community.publishBlock(user);
+      if (blocked) {
+        req.resume();
+        return showMessage(429, 'Profile limit reached', blocked);
+      }
       if (read) return showForm({ profile });
 
       let values;
       try {
         values = await readProfileForm(req, origin);
+        // Reading the form takes time. Check again so a ban or parallel submissions can't slip past.
+        if (community.identify(user).banned) return showBanned();
+        const limit = id ? '' : community.publishBlock(user);
+        if (limit) return showMessage(429, 'Profile limit reached', limit);
         const saved = id ? store.update(id, user.id, values) : store.create(user, values);
         if (!saved) return notFound();
         return redirect(res, '/profiles/' + saved.id + '?saved=1');
@@ -293,6 +413,7 @@ export function createServer({
       if (res.destroyed) return;
       res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(page({
+        origin,
         title: 'Request failed',
         content: messageView('Something went wrong', 'FlareUI couldn’t complete the request. Please try again.'),
       }));
@@ -312,6 +433,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     databasePath: process.env.DATABASE_PATH || defaultDatabase,
     clientId: process.env.DISCORD_CLIENT_ID,
     clientSecret: process.env.DISCORD_CLIENT_SECRET,
+    adminIds: (process.env.ADMIN_DISCORD_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean),
   });
   server.listen(port, host, () => console.log('FlareUI is ready at ' + origin));
 }

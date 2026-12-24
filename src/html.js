@@ -19,6 +19,9 @@ const paths = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   search: '<circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.2 15.2 4.8 4.8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  pause: '<path d="M8 5v14m8-14v14"/>',
+  heart: '<path d="M12 20S4 15.2 4 9.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.4C20 15.2 12 20 12 20Z"/>',
+  cup: '<path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9Zm12 1h2a2.5 2.5 0 0 1 0 5h-2M8 3v3m4-3v3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M15 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   bars: '<rect x="3" y="6" width="18" height="5" rx="1"/><rect x="3" y="14" width="18" height="4" rx="1"/><path d="M9 6v5m6 3v4"/>',
@@ -45,7 +48,7 @@ export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]);
 }
 
-export function page({ title, description, active, user, content, script = '/site.js', stylesheets = ['/site.css'] }) {
+export function page({ title, description, active, user, origin, path = '/', image = '/assets/social.webp', content, script = '/site.js', stylesheets = ['/site.css'] }) {
   const nav = [
     ['Home', '/', 'home'],
     ['Features', '/#features', 'features'],
@@ -54,10 +57,12 @@ export function page({ title, description, active, user, content, script = '/sit
   ];
   const navigation = nav.map(([label, href, key]) => `<a href="${href}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   const session = user
-    ? `<a class="account-name" href="/profiles/mine">${icon('user', 17)} <span>${escapeHtml(user.name)}</span></a>
+    ? `<a class="account-name" href="/profiles/mine">${icon('user', 17)} <span>${escapeHtml(user.name || 'My Profiles')}</span></a>
+       ${user.admin ? '<a class="signout" href="/admin">Moderation</a>' : ''}
        <form method="post" action="/auth/logout"><button class="signout" type="submit">Sign Out</button></form>`
     : `<a class="button button-secondary account-button" href="/login${active === 'profiles' ? '?next=%2Fprofiles' : ''}">${icon('discord', 18)} <span>Sign In</span></a>`;
-  const summary = description ?? 'A modular addon for World of Warcraft: Forever. Explore FlareUI and share your favorite profiles.';
+  const summary = description ?? 'The all-in-one UI addon for World of Warcraft: Forever. Free, with setups shared by other players.';
+  const heading = title ? title + ' · FlareUI' : 'FlareUI · World of Warcraft: Forever Addon';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -65,7 +70,14 @@ export function page({ title, description, active, user, content, script = '/sit
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100e0c">
   <meta name="description" content="${escapeHtml(summary)}">
-  <title>${title ? escapeHtml(title) + ' · FlareUI' : 'FlareUI · World of Warcraft: Forever Addon'}</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="FlareUI">
+  <meta property="og:title" content="${escapeHtml(title ?? heading)}">
+  <meta property="og:description" content="${escapeHtml(summary)}">
+  <meta property="og:url" content="${escapeHtml(origin + path)}">
+  <meta property="og:image" content="${escapeHtml(origin + image)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>${escapeHtml(heading)}</title>
   <link rel="icon" href="/assets/favicon.png">
   ${stylesheets.map((url) => `<link rel="stylesheet" href="${escapeHtml(url)}">`).join('\n  ')}
   <script src="${escapeHtml(script)}" defer></script>
@@ -88,14 +100,16 @@ export function page({ title, description, active, user, content, script = '/sit
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="brand" href="/"><img src="/assets/favicon.png" alt="" width="38" height="38"><span>Flare<span class="brand-accent">UI</span></span></a>
-          <p>A modular addon for World of Warcraft: Forever.</p>
+          <p>Your friendly UI Overhowl</p>
         </div>
         <div class="footer-links">
           <a href="/#features">Features</a><a href="/profiles">Profiles</a><a href="/#install">Get Started</a><a href="/privacy">Privacy</a>
         </div>
         <div class="footer-links footer-external">
           <a href="${links.discord}">${icon('discord', 17)} Discord</a><a href="${links.github}">${icon('github', 17)} GitHub</a><a href="${links.curseforge}">CurseForge ${icon('arrow-up-right', 15)}</a><a href="${links.wago}">Wago ${icon('arrow-up-right', 15)}</a>
-          <a href="${links.patreon}">Patreon ${icon('arrow-up-right', 15)}</a>
+        </div>
+        <div class="footer-links">
+          <a href="${links.patreon}">Support on Patreon ${icon('arrow-up-right', 15)}</a>
           <a href="${links.kofi}">Send a tip on Ko-fi ${icon('arrow-up-right', 15)}</a>
         </div>
       </div>
@@ -107,45 +121,88 @@ export function page({ title, description, active, user, content, script = '/sit
 }
 
 const features = [
-  { title: 'Unit Frames', icon: 'target', image: 'unit-frames', alt: 'Bronze player and target frames in Forever Style',
-    text: 'Choose a style for player, target, party, and raid frames. Customize the details from portraits to power bars.' },
+  { title: 'Unit Frames', icon: 'target', image: 'unit-frames', moving: true, alt: 'Player and target frames switching between FlareUI’s three styles',
+    text: 'Three styles for you, your target, your group, and bosses. Change everything from portraits to power bars.' },
   { title: 'Action Bars', icon: 'bars', image: 'action-bars', alt: 'FlareUI action bars showing ability icons and keybinds',
     text: 'See keybinds and cooldowns at a glance. Adjust the size, appearance, and visibility of your bars.' },
   { title: 'Map & Quests', icon: 'map', image: 'map-quests', alt: 'FlareUI minimap and quest tracker with quest progress',
-    text: 'Keep directions, objectives, and quest items close with a customizable minimap and tracker.' },
+    text: 'A minimap and quest tracker you can move, resize, and restyle.' },
   { title: 'Chat', icon: 'message', image: 'chat', alt: 'FlareUI chat panel with channel names and chat controls',
     text: 'Choose how much chat you see, how it looks, and when it fades.' },
   { title: 'Damage Meter', icon: 'swords', image: 'damage-meter', alt: 'FlareUI damage meter with party damage totals',
     text: 'Make Blizzard’s damage meter easier to read with adjustable windows, bar styles, and spacing.' },
-  { title: 'Radial Menu', icon: 'layers', image: 'radial', alt: 'An in-game FlareUI radial menu with circular ability slots',
-    text: 'Put spells, mounts, items, and macros a keypress away with custom radial menus.' },
+  { title: 'Radial Menu', icon: 'layers', image: 'radial', moving: true, alt: 'A FlareUI radial menu with the highlight moving from slot to slot',
+    text: 'Hold a key, point, let go. For spells, mounts, items, and macros, with mouse or gamepad.' },
 ];
 
-export function homeView() {
-  const cards = features.map((feature) => `
-    <article class="feature-card" data-motion-src="/assets/${feature.image}-motion.webp">
-      <div class="feature-media feature-media--${feature.image}"><img src="/assets/${feature.image}.webp" alt="${feature.alt}" loading="lazy"></div>
+const moreFeatures = [
+  ['Nameplates', 'Plates for enemies and friends, with threat colors, cast bars, and your debuffs.'],
+  ['Resource Bars', 'Health, power, combo points, and swing timers as bars you place anywhere.'],
+  ['Cooldown Manager', 'Blizzard’s Cooldown Manager in <strong>FlareUI</strong>’s style, with keybinds on the icons.'],
+  ['Buffs & Debuffs', 'Round or square icons, with timers, sorting, and filters.'],
+  ['Buff Reminders', 'An icon for each buff you or your group are missing. Click it to cast.'],
+  ['Data Bar', 'The micro menu, a clock, gold, bags, professions, and more in one thin bar.'],
+  ['Bags & Looting', 'Bag and bank windows with filters and item levels, plus a loot feed.'],
+  ['Tooltips', 'Cleaner tooltips with colored borders that can follow your mouse.'],
+  ['Quality of Life', 'Small helpers for gossip, training, mail, flights, and more.'],
+];
+
+const languages = [
+  ['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['it', 'Italiano'],
+  ['nl', 'Nederlands'], ['hu', 'Magyar'], ['pt-BR', 'Português'], ['ru', 'Русский'], ['ko', '한국어'],
+  ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'],
+];
+
+const heroSlides = [
+  { image: 'hero-world', caption: 'Out in the world',
+    alt: 'A full game screen with FlareUI’s quest tracker, minimap, chat, action bars, and damage meter' },
+  { image: 'hero-before-after', caption: 'Before and after FlareUI', seconds: 9,
+    alt: 'The same game scene switching between Blizzard’s interface and FlareUI, titled Still Warcraft. Just Better.' },
+  { image: 'hero-make-it-yours', caption: 'Move it, resize it, recolor it', seconds: 9,
+    alt: 'A player frame being moved and resized in Edit Mode, then a class color being changed with a color wheel' },
+];
+
+// A moving card is a small clip that always plays. The others play on hover.
+function featureCard(feature) {
+  const source = feature.moving ? `${feature.image}-motion` : feature.image;
+  return `
+    <article class="feature-card"${feature.moving ? '' : ` data-motion-src="/assets/${feature.image}-motion.webp"`}>
+      <div class="feature-media feature-media--${feature.image}"><img src="/assets/${source}.webp" alt="${feature.alt}" loading="lazy"></div>
       <div class="feature-card-body">
         <span class="feature-icon">${icon(feature.icon, 19)}</span>
         <h3>${feature.title}</h3>
         <p>${feature.text}</p>
       </div>
-    </article>`).join('');
+    </article>`;
+}
+
+export function homeView() {
+  const cards = features.map(featureCard).join('');
   return `
 <section class="hero">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="eyebrow-mark"></span> Built for World of Warcraft: Forever</p>
-      <h1>Keep the look.<br><span>Make it yours.</span></h1>
-      <p class="hero-lede">FlareUI brings more control to the Blizzard interface you already know. Turn on the modules you want and build a setup that feels like yours.</p>
+      <p class="eyebrow"><span class="eyebrow-mark"></span> Your friendly UI Overhowl</p>
+      <h1>The all-in-one <br>UI addon for <span>WoW: Forever</span></h1>
+      <p class="hero-lede"><strong>FlareUI</strong> keeps the Blizzard look and makes it yours. Change your frames, bars, nameplates, map, chat, and more. <strong>Use all of it, or just the parts you want.</strong></p>
       <div class="hero-actions">
         <a class="button button-primary" href="${links.curseforge}">${icon('download', 19)} Download FlareUI</a>
         <a class="button button-secondary" href="/profiles">Browse Profiles ${icon('arrow-right', 17)}</a>
       </div>
+      <p class="hero-note"><strong>Free</strong> on <a href="${links.curseforge}">CurseForge</a> and <a href="${links.wago}">Wago</a>.</p>
     </div>
     <figure class="hero-preview">
-      <div class="preview-frame" data-motion-src="/assets/edit-mode-motion.webp"><img src="/assets/edit-mode.webp" width="900" height="502" alt="World of Warcraft: Forever with FlareUI frames, action bars, and damage meter visible in Edit Mode" fetchpriority="high"></div>
-      <figcaption><span><span class="preview-dot"></span> FlareUI in Blizzard Edit Mode</span><a href="${links.curseforge}/gallery">View Gallery ${icon('arrow-up-right', 14)}</a></figcaption>
+      <div class="preview-frame">
+        <div class="hero-slides" data-slides>${heroSlides.map((slide, index) => `<img src="/assets/${slide.image}.webp" width="1280" height="720" alt="${slide.alt}" data-caption="${slide.caption}" data-seconds="${slide.seconds ?? 6}"${index ? ' aria-hidden="true"' : ' class="is-active" fetchpriority="high"'}>`).join('')}</div>
+      </div>
+      <figcaption>
+        <span class="slide-caption"><span class="preview-dot"></span> <span data-slide-caption>${heroSlides[0].caption}</span></span>
+        <span class="slide-controls" data-slide-controls hidden>
+          ${heroSlides.map((slide, index) => `<button type="button" class="slide-dot" data-slide-to="${index}" aria-label="Show picture ${index + 1}: ${slide.caption}"${index ? '' : ' aria-current="true"'}></button>`).join('')}
+          <button type="button" class="slide-toggle" data-slide-toggle aria-label="Pause slideshow"><span data-when="playing">${icon('pause', 16)}</span><span data-when="paused" hidden>${icon('play', 16)}</span></button>
+        </span>
+        <a href="${links.curseforge}/gallery">View Gallery ${icon('arrow-up-right', 14)}</a>
+      </figcaption>
     </figure>
   </div>
 </section>
@@ -153,33 +210,63 @@ export function homeView() {
   <div class="wrap">
     <div class="section-heading">
       <p class="eyebrow"><span class="eyebrow-mark"></span> Explore the modules</p>
-      <h2>Build your interface piece by piece.</h2>
-      <p>Enable each module independently, from the bars you fight with to the map you explore with.</p>
+      <h2>Turn on only what you want</h2>
+      <p><strong>FlareUI</strong> is made of modules. Each one has its own switch.</p>
     </div>
     <div class="feature-grid">${cards}</div>
+    <h3 class="more-heading">And more</h3>
+    <ul class="more-grid">${moreFeatures.map(([name, text]) => `<li><h4>${escapeHtml(name)}</h4><p>${text}</p></li>`).join('')}</ul>
+    <p class="language-list"><strong>In your language:</strong> ${languages.map(([code, name]) => `<span lang="${code}">${name}</span>`).join(' · ')}</p>
+  </div>
+</section>
+<section class="discord-section wrap" id="discord">
+  <div class="discord-panel">
+    <div class="discord-copy">
+      <h2>Join the pack on Discord</h2>
+      <p><strong>FlareUI</strong> is built with its players. Come shape what comes next.</p>
+      <a class="button button-discord" href="${links.discord}">${icon('discord', 21)} Join the Discord</a>
+    </div>
+    <ul class="discord-perks">
+      <li><h3>Try betas first</h3><p>Test new features early and help find the bugs.</p></li>
+      <li><h3>Share your ideas</h3><p>Suggest what <strong>FlareUI</strong> should do next.</p></li>
+      <li><h3>Report bugs</h3><p>Post a bug and follow it until it’s fixed.</p></li>
+      <li><h3>Get help</h3><p>Ask about any setting in the help forum.</p></li>
+    </ul>
   </div>
 </section>
 <section class="profiles-promo wrap">
   <div class="profiles-panel">
     <div class="profiles-copy">
       <p class="eyebrow"><span class="eyebrow-mark"></span> Community Profiles</p>
-      <h2>Start with a setup you like.</h2>
-      <p>Find a layout shared by another player, copy its FlareUI export string, and import the parts you want in game. You can share your own, too.</p>
+      <h2>Start with a setup you like</h2>
+      <p>Find a setup another player shared, copy it, and <strong>import the parts you want</strong> in game. You can share yours too.</p>
       <a class="button button-primary" href="/profiles">Explore Profiles ${icon('arrow-right', 18)}</a>
     </div>
     <div class="promo-mascot"><img src="/assets/brand.png" width="512" height="512" alt="" loading="lazy"></div>
+  </div>
+</section>
+<section class="support-section wrap" id="support">
+  <div class="support-panel">
+    <span class="support-icon">${icon('heart', 28)}</span>
+    <h2>Enjoying FlareUI?</h2>
+    <p><strong>FlareUI is free and always will be.</strong> If it makes your adventures a little better, you can help me keep working on it. Every bit means a lot. Thank you!</p>
+    <p class="support-signature">Malkkav</p>
+    <div class="support-actions">
+      <a class="button button-primary" href="${links.patreon}">${icon('heart', 19)} Support on Patreon</a>
+      <a class="button button-secondary" href="${links.kofi}">${icon('cup', 19)} Tip on Ko-fi</a>
+    </div>
   </div>
 </section>
 <section class="install-section" id="install">
   <div class="wrap">
     <div class="section-heading">
       <p class="eyebrow"><span class="eyebrow-mark"></span> Get Started</p>
-      <h2>Set up FlareUI in minutes.</h2>
+      <h2>Set up FlareUI in minutes</h2>
     </div>
     <ol class="install-grid">
-      <li><h3>Install FlareUI</h3><p>Get FlareUI for WoW: Forever through <a href="${links.curseforge}">CurseForge</a> or <a href="${links.wago}">Wago</a>.</p></li>
+      <li><h3>Install FlareUI</h3><p>Get <strong>FlareUI</strong> for WoW: Forever through <a href="${links.curseforge}">CurseForge</a> or <a href="${links.wago}">Wago</a>.</p></li>
       <li><h3>Open the settings</h3><p>Log in and type <code>/fui</code>. Turn on the modules you’d like to use.</p></li>
-      <li><h3>Make it yours</h3><p>Move frames in Blizzard’s Edit Mode or <a href="/profiles">import a community profile</a>.</p></li>
+      <li><h3>Make it yours</h3><p>Move frames in Blizzard’s <strong>Edit Mode</strong> or <a href="/profiles">import a community profile</a>.</p></li>
     </ol>
     <aside class="optional-addon" id="itell" aria-labelledby="itell-title">
       <div class="addon-copy">
@@ -227,9 +314,12 @@ export function privacyView() {
   return `<article class="wrap text-page">
     <h1>Privacy</h1>
     <h2>Discord sign-in</h2>
-    <p>FlareUI uses your Discord account ID and display name to identify you and show who shared a profile. A session cookie keeps you signed in. Signing out ends that session.</p>
+    <p>FlareUI stores your Discord account ID to identify you, and keeps your Discord display name with your sign-in session. Neither is shown to other visitors. A session cookie keeps you signed in. Signing out ends that session.</p>
+    <p>You choose a separate site name before sharing. It appears on every profile you share.</p>
     <h2>Public profiles</h2>
-    <p>Publishing makes your profile title, description, FlareUI code, and display name public, along with any screen resolution, Blizzard Edit Mode code, or screenshot you include. You can edit or delete your submissions from <a href="/profiles/mine">My Profiles</a>.</p>
+    <p>Publishing makes your profile title, description, FlareUI code, and site name public, along with any screen resolution, Blizzard Edit Mode code, or screenshot you include. You can edit or delete your submissions from <a href="/profiles/mine">My Profiles</a>.</p>
+    <h2>Reports and moderation</h2>
+    <p>If you report a profile, we store your Discord account ID and your message until the report is dismissed or the profile is deleted. Moderators see the message. Moderators can delete profiles and ban accounts that misuse the site. A ban keeps the account ID and site name on file.</p>
     <h2>Contact</h2>
     <p>For questions about this site, contact the FlareUI team on <a href="${links.discord}">Discord</a>.</p>
   </article>`;
