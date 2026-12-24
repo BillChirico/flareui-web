@@ -1,4 +1,5 @@
 import { escapeHtml, icon } from './html.js';
+import { maxCodeLength } from './profiles.js';
 
 const categoryIcons = {
   general: 'grid',
@@ -133,13 +134,35 @@ export function galleryView({ result, query = '', category = '', sort = 'recent'
   </div>`;
 }
 
-function importInstructions() {
-  return `<h2>Import in FlareUI</h2>
+function importControls(name, code) {
+  return `<button type="button" class="button button-primary" data-copy hidden>${icon('copy', 20)} Copy ${name} code</button>
+    <p class="profile-copy-status" data-copy-status role="status"></p>
+    <details class="profile-code-details">
+      <summary>Show ${name} code</summary>
+      <label class="profile-field"><span>${name} code</span>
+        <textarea rows="4" readonly data-copy-source spellcheck="false">${escapeHtml(code)}</textarea>
+      </label>
+    </details>`;
+}
+
+function importInstructions(profile) {
+  return `<section class="profile-import">
+    <h2>Import in FlareUI</h2>
     <ol class="profile-steps">
       <li>In WoW: Forever, type <code>/fui</code> to open FlareUI.</li>
       <li>Open <strong>Profiles</strong> and choose <strong>Import</strong> in the <strong>Share Profile</strong> section.</li>
       <li>Paste the code, choose which settings to import, and confirm.</li>
-    </ol>`;
+    </ol>
+    ${importControls('FlareUI', profile.code)}
+  </section>
+  ${profile.editModeCode ? `<section class="profile-import">
+    <h2>Blizzard Edit Mode</h2>
+    <ol class="profile-steps">
+      <li>Press <strong>Esc</strong> and open <strong>Edit Mode</strong>.</li>
+      <li>Choose <strong>Layout → Import</strong>, paste the Edit Mode code, and name the layout.</li>
+    </ol>
+    ${importControls('Edit Mode', profile.editModeCode)}
+  </section>` : ''}`;
 }
 
 export function profileView({ profile, categoryLabel = profile.category, user, saved = false }) {
@@ -164,17 +187,7 @@ export function profileView({ profile, categoryLabel = profile.category, user, s
         ${profileCover(profile)}
         ${profile.description ? `<section class="profile-description"><h2>About this setup</h2><p>${escapeHtml(profile.description)}</p></section>` : ''}
       </div>
-      <section class="profile-panel profile-import">
-        ${importInstructions()}
-        <button type="button" class="button button-primary" data-copy hidden>${icon('copy', 20)} <span data-copy-label>Copy import code</span></button>
-        <p class="profile-copy-status" data-copy-status role="status"></p>
-        <details class="profile-code-details">
-          <summary>Show import code</summary>
-          <label class="profile-field"><span>Import code</span>
-            <textarea rows="4" readonly data-copy-source spellcheck="false">${escapeHtml(profile.code)}</textarea>
-          </label>
-        </details>
-      </section>
+      <div class="profile-panel profile-imports">${importInstructions(profile)}</div>
     </div>
     ${owner ? `<details class="profile-delete">
       <summary>Delete profile</summary>
@@ -195,7 +208,7 @@ export function profileFormView({ profile = null, values = profile ?? {}, catego
     <header class="profile-detail-header">
       <div>
         <h1>${profile ? 'Edit profile' : 'Share a profile'}</h1>
-        <p class="muted">${profile ? 'Update your public profile and import code.' : 'Give your setup a name and paste the export code from FlareUI.'}</p>
+        <p class="muted">${profile ? 'Update your public profile and export codes.' : 'Give your setup a name and paste the export code from FlareUI.'}</p>
       </div>
     </header>
     <div class="profile-columns">
@@ -213,7 +226,11 @@ export function profileFormView({ profile = null, values = profile ?? {}, catego
           <textarea name="description" rows="4" maxlength="1000" placeholder="What’s included, and who might find this useful?">${escapeHtml(values.description ?? '')}</textarea>
         </label>
         <label class="profile-field"><span>FlareUI export code</span>
-          <textarea required name="code" class="profile-code-input" rows="6" maxlength="262144" placeholder="FlareUI1:…" spellcheck="false" autocapitalize="off" autocomplete="off">${escapeHtml(values.code ?? '')}</textarea>
+          <textarea required name="code" class="profile-code-input" rows="6" maxlength="${maxCodeLength}" placeholder="FlareUI1:…" spellcheck="false" autocapitalize="off" autocomplete="off">${escapeHtml(values.code ?? '')}</textarea>
+        </label>
+        <label class="profile-field"><span>Blizzard Edit Mode export code <small>Optional</small></span>
+          <textarea name="editModeCode" class="profile-code-input" rows="4" maxlength="${maxCodeLength}" placeholder="Paste your Edit Mode layout here" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="edit-mode-help">${escapeHtml(values.editModeCode ?? '')}</textarea>
+          <small id="edit-mode-help">To share Blizzard’s bars and frames, open Esc → Edit Mode → Layout → Share → Copy to Clipboard.</small>
         </label>
         <label class="profile-field"><span>Screenshot <small>Optional</small></span>
           <input type="file" name="screenshot" accept="image/png,image/jpeg,image/webp" aria-describedby="screenshot-help">
@@ -232,7 +249,7 @@ export function profileFormView({ profile = null, values = profile ?? {}, catego
           <li>Open <strong>Profiles</strong> and choose <strong>Export</strong> in the <strong>Share Profile</strong> section.</li>
           <li>Copy the full code beginning with <code>FlareUI1:</code> and paste it into the form.</li>
         </ol>
-        <p class="profile-publish-note">Your profile, screenshot, and Discord display name will be public.</p>
+        <p class="profile-publish-note">Your profile, export codes, screenshot, and Discord display name will be public.</p>
       </aside>
     </div>
   </div>`;

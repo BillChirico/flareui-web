@@ -13,6 +13,7 @@ const visitor = { id: '10000000000000002', name: 'Moon' };
 const cbor = Buffer.from('a2456164646f6e47466c61726555494770726f66696c6580', 'hex');
 const encode = (bytes) => `FlareUI1:${deflateRawSync(bytes).toString('base64')}`;
 const code = encode(cbor);
+const editModeCode = "5 0 1 0 0 0 0 7 UIParent -189.5 84.0 -1 ##$$%,&''%)$+$,$";
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64');
 const fields = { title: 'Raid HUD', description: 'Made for healing', category: 'raiding', code };
 
@@ -29,7 +30,7 @@ test('persists the normalized profile and cover across database connections', (t
   const first = new DatabaseSync(path);
   const saved = createProfileStore(first).create(owner, {
     ...fields, title: ' Raid HUD ', description: ' Made for healing  ', code: `\n${code}\n`,
-    image: { type: 'image/png', bytes: png },
+    editModeCode: ` ${editModeCode}\n`, image: { type: 'image/png', bytes: png },
   });
   first.close();
   const second = new DatabaseSync(path);
@@ -40,6 +41,7 @@ test('persists the normalized profile and cover across database connections', (t
     assert.equal(loaded.title, 'Raid HUD');
     assert.equal(loaded.description, 'Made for healing');
     assert.equal(loaded.code, code);
+    assert.equal(loaded.editModeCode, editModeCode);
     assert.equal(loaded.authorName, 'Éclat');
     assert.equal(loaded.hasImage, true);
     assert.match(loaded.createdAt, /^\d{4}-\d{2}-\d{2}T.*Z$/);
@@ -47,6 +49,20 @@ test('persists the normalized profile and cover across database connections', (t
   } finally {
     second.close();
   }
+});
+
+test('upgrades existing profiles and lets owners add, retain, or clear an Edit Mode layout', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const { id } = createProfileStore(db).create(owner, fields);
+  db.exec('ALTER TABLE profiles DROP COLUMN edit_mode_code');
+  const store = createProfileStore(db);
+  assert.equal(store.get(id).editModeCode, '');
+  assert.equal(store.get(id).code, code);
+  assert.equal(store.update(id, owner.id, { ...fields, editModeCode }).editModeCode, editModeCode);
+  assert.equal(store.update(id, visitor.id, { ...fields, editModeCode: '' }), null);
+  assert.equal(store.update(id, owner.id, fields).editModeCode, editModeCode);
+  assert.equal(store.update(id, owner.id, { ...fields, editModeCode: '  ' }).editModeCode, '');
 });
 
 test('shows public profile metadata with category, literal text, and ownership filters', (t) => {
@@ -57,6 +73,7 @@ test('shows public profile metadata with category, literal text, and ownership f
   assert.equal(list.total, 2);
   assert.deepEqual(list.profiles.map(({ id }) => id), [other.id, raid.id]);
   assert.equal('code' in list.profiles[0], false);
+  assert.equal('editModeCode' in list.profiles[0], false);
   assert.equal('image' in list.profiles[0], false);
   assert.deepEqual(store.list({ sort: 'oldest' }).profiles.map(({ id }) => id), [raid.id, other.id]);
   assert.deepEqual(store.list({ query: 'ÉCLAT', ownerId: owner.id }).profiles.map(({ id }) => id), [raid.id]);
@@ -98,6 +115,8 @@ test('rejects malformed input, mislabeled images, and out-of-bounds metadata', (
     { title: 'ok' }, { title: 'x'.repeat(81) }, { description: 'x'.repeat(1001) },
     { category: 'bad' }, { code: 'Other1:AAAA' }, { code: 'FlareUI1:AAAA' },
     { code: `FlareUI1:${'A'.repeat(256 * 1024)}` },
+    { editModeCode: code }, { editModeCode: '5 0 59 incomplete' },
+    { editModeCode: editModeCode + '\0' }, { editModeCode: editModeCode.repeat(6000) },
     { image: { type: 'image/jpeg', bytes: png } },
     { image: { type: 'image/svg+xml', bytes: Buffer.from('<svg/>') } },
     { image: { type: 'image/png', bytes: Buffer.alloc(2 * 1024 * 1024 + 1) } },

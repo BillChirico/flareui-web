@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { createAuth } from './auth.js';
 import { galleryView, profileFormView, profileView } from './gallery.js';
 import { homeView, loginView, messageView, page, privacyView } from './html.js';
-import { categories, createProfileStore, ProfileInputError } from './profiles.js';
+import { categories, createProfileStore, maxCodeLength, ProfileInputError } from './profiles.js';
 
 const publicDirectory = fileURLToPath(new URL('../public/', import.meta.url));
 const defaultDatabase = fileURLToPath(new URL('../data/flareui.sqlite', import.meta.url));
-const maxBodyBytes = 2 * 1024 * 1024 + 256 * 1024 + 32 * 1024;
+const maxBodyBytes = 2 * 1024 * 1024 + 2 * maxCodeLength + 32 * 1024;
 const profileRoute = /^\/profiles\/([a-f0-9-]{36})(?:\/(edit|delete|image))?$/;
 const publicRoute = /^\/(?:site\.css|site\.js|gallery\.css|assets\/[a-z0-9-]+\.(?:png|gif|webp|ttf|txt))$/;
 const nextPages = new Set(['/', '/profiles', '/profiles/new', '/profiles/mine']);
@@ -118,6 +118,8 @@ async function readProfileForm(req, origin) {
     const value = data.get(name);
     fields[name] = typeof value === 'string' ? value : '';
   }
+  const editModeCode = data.get('editModeCode');
+  if (typeof editModeCode === 'string') fields.editModeCode = editModeCode;
   const photo = data.get('screenshot');
   if (photo instanceof File && photo.size > 0) {
     fields.image = { type: photo.type, bytes: Buffer.from(await photo.arrayBuffer()) };
@@ -270,7 +272,8 @@ export function createServer({
           title: values.title.slice(0, 80),
           description: values.description.slice(0, 1000),
           category: values.category,
-          code: values.code.slice(0, 262144),
+          code: values.code.slice(0, maxCodeLength),
+          editModeCode: values.editModeCode?.slice(0, maxCodeLength) ?? profile?.editModeCode,
           removeImage: values.removeImage,
         };
         return showForm({ profile, values: formValues, error: error.message }, error.status ?? 422);

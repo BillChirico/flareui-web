@@ -488,6 +488,12 @@
   color: var(--accent);
 }
 
+.profile-import + .profile-import {
+  margin-top: 1.4rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--line);
+}
+
 .profile-import > .button {
   width: 100%;
   justify-content: center;
@@ -642,7 +648,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .profile-import {
+  .profile-imports {
     grid-row: 1;
   }
 }

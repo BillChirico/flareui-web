@@ -1,14 +1,14 @@
-const copyButton = document.querySelector('[data-copy]');
-const source = document.querySelector('[data-copy-source]');
-const status = document.querySelector('[data-copy-status]');
-const label = document.querySelector('[data-copy-label]');
+for (const panel of document.querySelectorAll('.profile-import')) {
+  const copyButton = panel.querySelector('[data-copy]');
+  const source = panel.querySelector('[data-copy-source]');
+  const status = panel.querySelector('[data-copy-status]');
+  if (!navigator.clipboard?.writeText) continue;
 
-if (copyButton && source && status && label && navigator.clipboard?.writeText) {
   copyButton.hidden = false;
   copyButton.addEventListener('click', async () => {
+    for (const message of document.querySelectorAll('[data-copy-status]')) message.textContent = '';
     try {
       await navigator.clipboard.writeText(source.value);
-      label.textContent = 'Copied';
       status.textContent = 'Import code copied.';
     } catch {
       const details = source.closest('details');

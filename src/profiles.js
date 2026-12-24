@@ -14,7 +14,7 @@ export class ProfileInputError extends Error {}
 
 const pageSize = 12;
 const maxImageBytes = 2 * 1024 * 1024;
-const maxCodeLength = 256 * 1024;
+export const maxCodeLength = 256 * 1024;
 const maxDecodedBytes = 4 * 1024 * 1024;
 const shareTag = 'FlareUI1:';
 
@@ -141,6 +141,19 @@ function validateImage(image) {
   return image;
 }
 
+function readEditModeCode(value) {
+  // An older form may omit the field. Only an explicitly blank field clears a saved layout.
+  if (value === undefined) return null;
+  const code = typeof value === 'string' ? value.trim() : null;
+  if (code === '') return '';
+  // Match FlareUI's layout detection without assuming a specific Blizzard layout version.
+  if (!code || Buffer.byteLength(code) > maxCodeLength || /[\r\n\0]/.test(code) ||
+      !/^\d+ \d+ \d+ /.test(code) || !code.includes(' UIParent ')) {
+    throw new ProfileInputError('Paste a Blizzard Edit Mode layout code or leave the field blank.');
+  }
+  return code;
+}
+
 function readFields(fields) {
   const title = typeof fields.title === 'string' ? fields.title.trim() : '';
   const description = typeof fields.description === 'string' ? fields.description.trim() : '';
@@ -153,12 +166,13 @@ function readFields(fields) {
   }
   if (!categories.some(({ id }) => id === fields.category)) throw new ProfileInputError('Choose a category.');
   validateCode(code);
-  return { title, description, code, category: fields.category, image: validateImage(fields.image) };
+  const editModeCode = readEditModeCode(fields.editModeCode);
+  return { title, description, code, editModeCode, category: fields.category, image: validateImage(fields.image) };
 }
 
 const metadata = `id, title, description, category, author_id AS authorId, author_name AS authorName,
   created_at AS createdAt, updated_at AS updatedAt, image_type IS NOT NULL AS hasImage`;
-const detail = `${metadata}, code`;
+const detail = `${metadata}, code, edit_mode_code AS editModeCode`;
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
 
 function profileRecord(row) {
@@ -174,6 +188,7 @@ export function createProfileStore(db) {
       description TEXT NOT NULL,
       category TEXT NOT NULL,
       code TEXT NOT NULL,
+      edit_mode_code TEXT NOT NULL DEFAULT '',
       author_id TEXT NOT NULL,
       author_name TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (${now}),
@@ -186,6 +201,9 @@ export function createProfileStore(db) {
     CREATE INDEX IF NOT EXISTS profiles_category ON profiles (category, created_at, sequence);
     CREATE INDEX IF NOT EXISTS profiles_owner ON profiles (author_id, created_at, sequence);
   `);
+  if (!db.prepare('PRAGMA table_info(profiles)').all().some(({ name }) => name === 'edit_mode_code')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN edit_mode_code TEXT NOT NULL DEFAULT ''");
+  }
 
   // SQLite's built-in lower() only folds ASCII. Profile titles and Discord names can use any script.
   const fold = (value) => value.normalize('NFC').toLowerCase();
@@ -194,12 +212,13 @@ export function createProfileStore(db) {
   const select = db.prepare(`SELECT ${detail} FROM profiles WHERE id = ?`);
   const selectImage = db.prepare(`SELECT image_type AS type, image_bytes AS bytes FROM profiles WHERE id = ? AND image_type IS NOT NULL`);
   const insert = db.prepare(`
-    INSERT INTO profiles (id, title, description, category, code, author_id, author_name, image_type, image_bytes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${detail}
+    INSERT INTO profiles (id, title, description, category, code, edit_mode_code, author_id, author_name, image_type, image_bytes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${detail}
   `);
   const selectOwner = db.prepare('SELECT 1 FROM profiles WHERE id = ? AND author_id = ?');
   const edit = db.prepare(`
     UPDATE profiles SET title = ?, description = ?, category = ?, code = ?, updated_at = ${now},
+      edit_mode_code = COALESCE(?, edit_mode_code),
       image_type = CASE WHEN ? THEN ? ELSE image_type END,
       image_bytes = CASE WHEN ? THEN ? ELSE image_bytes END
     WHERE id = ? AND author_id = ? RETURNING ${detail}
@@ -241,16 +260,16 @@ export function createProfileStore(db) {
     },
 
     create(user, fields) {
-      const { title, description, category, code, image } = readFields(fields);
-      return profileRecord(insert.get(randomUUID(), title, description, category, code,
+      const { title, description, category, code, editModeCode, image } = readFields(fields);
+      return profileRecord(insert.get(randomUUID(), title, description, category, code, editModeCode ?? '',
         user.id, user.name, image?.type ?? null, image?.bytes ?? null));
     },
 
     update(id, ownerId, fields) {
       if (!selectOwner.get(id, ownerId)) return null;
-      const { title, description, category, code, image } = readFields(fields);
+      const { title, description, category, code, editModeCode, image } = readFields(fields);
       const replaceImage = Number(Boolean(image || fields.removeImage));
-      return profileRecord(edit.get(title, description, category, code,
+      return profileRecord(edit.get(title, description, category, code, editModeCode,
         replaceImage, image?.type ?? null, replaceImage, image?.bytes ?? null, id, ownerId));
     },
 
