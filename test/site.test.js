@@ -63,6 +63,10 @@ test('Get Started offers iTell separately from the FlareUI setup steps', async (
   assert.doesNotMatch(steps, /itell/i);
   assert.match(optional, /Optional addon/);
   assert.match(optional, />iTell<\/h3>/);
+  const description = optional.split('</h3>')[1].match(/<p>([^<]+)<\/p>/)[1];
+  assert.match(description, /group chats/i);
+  assert.match(description, /reactions/i);
+  assert.match(description, /typing indicators/i);
   assert.ok(optional.includes('href="https://www.curseforge.com/wow/addons/itell"'));
   assert.ok(optional.includes('href="https://github.com/BillChirico/iTell"'));
   assert.match(optional, /src="\/assets\/itell.png"/);

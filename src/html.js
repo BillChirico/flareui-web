@@ -190,7 +190,7 @@ export function homeView() {
             <h3 id="itell-title">iTell</h3>
           </div>
         </div>
-        <p>Keep character and Battle.net whispers in one window. Search past messages or switch chats without losing your draft.</p>
+        <p>Keep character and Battle.net whispers in one window. Search past messages or switch chats without losing your draft. With friends who use iTell, you can start group chats, share message reactions, and see typing indicators in whispers.</p>
         <div class="addon-links">
           <a class="button button-secondary" href="${links.itellCurseforge}">Get iTell on CurseForge ${icon('arrow-up-right', 16)}</a>
           <a class="text-link" href="${links.itellGithub}">${icon('github', 17)} iTell on GitHub</a>
