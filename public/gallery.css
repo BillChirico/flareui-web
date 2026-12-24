@@ -318,6 +318,19 @@
   --category-tone: #9fd0c0;
 }
 
+.profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .75rem;
+}
+
+.profile-resolution {
+  color: var(--muted);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .profile-tag {
   display: inline-flex;
   align-items: center;
@@ -414,7 +427,7 @@
   min-width: 0;
 }
 
-.profile-detail-header .profile-tag {
+.profile-detail-header .profile-tags {
   margin-bottom: .85rem;
 }
 
@@ -588,7 +601,7 @@
 
 .profile-form-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
 

@@ -154,6 +154,22 @@ function readEditModeCode(value) {
   return code;
 }
 
+function normalizeResolution(value) {
+  const match = /^([1-9]\d{2,4}) *[xX×] *([1-9]\d{2,4})$/.exec(value);
+  return match ? `${match[1]}x${match[2]}` : null;
+}
+
+function readResolution(value) {
+  if (value === undefined) return null;
+  if (typeof value === 'string' && value.length <= 32) {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    const resolution = normalizeResolution(trimmed);
+    if (resolution) return resolution;
+  }
+  throw new ProfileInputError('Enter a screen resolution like 1920x1080 or leave it blank.');
+}
+
 function readFields(fields) {
   const title = typeof fields.title === 'string' ? fields.title.trim() : '';
   const description = typeof fields.description === 'string' ? fields.description.trim() : '';
@@ -165,12 +181,13 @@ function readFields(fields) {
     throw new ProfileInputError('Keep the description to 1,000 characters.');
   }
   if (!categories.some(({ id }) => id === fields.category)) throw new ProfileInputError('Choose a category.');
+  const resolution = readResolution(fields.resolution);
   validateCode(code);
   const editModeCode = readEditModeCode(fields.editModeCode);
-  return { title, description, code, editModeCode, category: fields.category, image: validateImage(fields.image) };
+  return { title, description, resolution, code, editModeCode, category: fields.category, image: validateImage(fields.image) };
 }
 
-const metadata = `id, title, description, category, author_id AS authorId, author_name AS authorName,
+const metadata = `id, title, description, category, resolution, author_id AS authorId, author_name AS authorName,
   created_at AS createdAt, updated_at AS updatedAt, image_type IS NOT NULL AS hasImage`;
 const detail = `${metadata}, code, edit_mode_code AS editModeCode`;
 const now = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
@@ -187,6 +204,7 @@ export function createProfileStore(db) {
       title TEXT NOT NULL,
       description TEXT NOT NULL,
       category TEXT NOT NULL,
+      resolution TEXT NOT NULL DEFAULT '',
       code TEXT NOT NULL,
       edit_mode_code TEXT NOT NULL DEFAULT '',
       author_id TEXT NOT NULL,
@@ -201,8 +219,12 @@ export function createProfileStore(db) {
     CREATE INDEX IF NOT EXISTS profiles_category ON profiles (category, created_at, sequence);
     CREATE INDEX IF NOT EXISTS profiles_owner ON profiles (author_id, created_at, sequence);
   `);
-  if (!db.prepare('PRAGMA table_info(profiles)').all().some(({ name }) => name === 'edit_mode_code')) {
+  const columns = db.prepare('PRAGMA table_info(profiles)').all().map(({ name }) => name);
+  if (!columns.includes('edit_mode_code')) {
     db.exec("ALTER TABLE profiles ADD COLUMN edit_mode_code TEXT NOT NULL DEFAULT ''");
+  }
+  if (!columns.includes('resolution')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN resolution TEXT NOT NULL DEFAULT ''");
   }
 
   // SQLite's built-in lower() only folds ASCII. Profile titles and Discord names can use any script.
@@ -212,12 +234,14 @@ export function createProfileStore(db) {
   const select = db.prepare(`SELECT ${detail} FROM profiles WHERE id = ?`);
   const selectImage = db.prepare(`SELECT image_type AS type, image_bytes AS bytes FROM profiles WHERE id = ? AND image_type IS NOT NULL`);
   const insert = db.prepare(`
-    INSERT INTO profiles (id, title, description, category, code, edit_mode_code, author_id, author_name, image_type, image_bytes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${detail}
+    INSERT INTO profiles (id, title, description, category, resolution, code, edit_mode_code,
+      author_id, author_name, image_type, image_bytes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${detail}
   `);
   const selectOwner = db.prepare('SELECT 1 FROM profiles WHERE id = ? AND author_id = ?');
   const edit = db.prepare(`
-    UPDATE profiles SET title = ?, description = ?, category = ?, code = ?, updated_at = ${now},
+    UPDATE profiles SET title = ?, description = ?, category = ?, resolution = COALESCE(?, resolution),
+      code = ?, updated_at = ${now},
       edit_mode_code = COALESCE(?, edit_mode_code),
       image_type = CASE WHEN ? THEN ? ELSE image_type END,
       image_bytes = CASE WHEN ? THEN ? ELSE image_bytes END
@@ -232,8 +256,9 @@ export function createProfileStore(db) {
       const search = fold(query.trim().slice(0, 120));
       if (search) {
         conditions.push(`(instr(profile_fold(title), :query) OR instr(profile_fold(description), :query)
-          OR instr(profile_fold(author_name), :query))`);
+          OR instr(profile_fold(author_name), :query) OR resolution = :resolution)`);
         params.query = search;
+        params.resolution = normalizeResolution(search);
       }
       if (category) {
         conditions.push('category = :category');
@@ -260,16 +285,16 @@ export function createProfileStore(db) {
     },
 
     create(user, fields) {
-      const { title, description, category, code, editModeCode, image } = readFields(fields);
-      return profileRecord(insert.get(randomUUID(), title, description, category, code, editModeCode ?? '',
+      const { title, description, category, resolution, code, editModeCode, image } = readFields(fields);
+      return profileRecord(insert.get(randomUUID(), title, description, category, resolution ?? '', code, editModeCode ?? '',
         user.id, user.name, image?.type ?? null, image?.bytes ?? null));
     },
 
     update(id, ownerId, fields) {
       if (!selectOwner.get(id, ownerId)) return null;
-      const { title, description, category, code, editModeCode, image } = readFields(fields);
+      const { title, description, category, resolution, code, editModeCode, image } = readFields(fields);
       const replaceImage = Number(Boolean(image || fields.removeImage));
-      return profileRecord(edit.get(title, description, category, code, editModeCode,
+      return profileRecord(edit.get(title, description, category, resolution, code, editModeCode,
         replaceImage, image?.type ?? null, replaceImage, image?.bytes ?? null, id, ownerId));
     },
 

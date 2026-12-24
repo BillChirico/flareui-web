@@ -229,7 +229,7 @@ export function privacyView() {
     <h2>Discord sign-in</h2>
     <p>FlareUI uses your Discord account ID and display name to identify you and show who shared a profile. A session cookie keeps you signed in. Signing out ends that session.</p>
     <h2>Public profiles</h2>
-    <p>Publishing makes your profile title, description, FlareUI code, and display name public, along with any Blizzard Edit Mode code or screenshot you include. You can edit or delete your submissions from <a href="/profiles/mine">My Profiles</a>.</p>
+    <p>Publishing makes your profile title, description, FlareUI code, and display name public, along with any screen resolution, Blizzard Edit Mode code, or screenshot you include. You can edit or delete your submissions from <a href="/profiles/mine">My Profiles</a>.</p>
     <h2>Contact</h2>
     <p>For questions about this site, contact the FlareUI team on <a href="${links.discord}">Discord</a>.</p>
   </article>`;

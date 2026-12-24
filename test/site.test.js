@@ -175,12 +175,15 @@ test('Discord users can publish, search, edit, and delete their own profile', as
   const otherCookie = await signIn(request, stranger.id);
   const options = { method: 'POST', headers: { origin, cookie } };
   const form = await (await request('/profiles/new', { headers: { cookie } })).text();
+  assert.match(form, /name="resolution"[^>]*list="resolutions"/);
+  assert.match(form, /<option value="1920x1080"/);
   assert.match(form, /Blizzard Edit Mode export code <small>Optional<\/small>/);
   assert.match(form, /<textarea name="editModeCode"/);
   const invalid = await request('/profiles/new', { ...options, body: profileForm('<'.repeat(1_000_000)) });
   assert.equal(invalid.status, 422);
   assert.ok((await invalid.text()).length < 10_000);
   const newProfile = profileForm('Bronze <Raid>');
+  newProfile.set('resolution', '3440x1440');
   const layout = '5 0 1 0 0 0 0 7 UIParent -189.5 84.0 -1 ##$$%,&%';
   const escapedLayout = layout.replace('&', '&amp;');
   newProfile.set('editModeCode', 'wrong </textarea> code');
@@ -189,6 +192,7 @@ test('Discord users can publish, search, edit, and delete their own profile', as
   const rejected = await badLayout.text();
   assert.match(rejected, /role="alert">Paste a Blizzard Edit Mode layout code/);
   assert.match(rejected, /wrong &lt;\/textarea&gt; code/);
+  assert.match(rejected, /name="resolution"[^>]*value="3440x1440"/);
   assert.ok(rejected.includes(newProfile.get('code')));
   newProfile.set('editModeCode', layout);
   newProfile.set('screenshot', new File([pixel], 'cover.png', { type: 'image/png' }));
@@ -199,6 +203,7 @@ test('Discord users can publish, search, edit, and delete their own profile', as
 
   const detail = await (await request(url)).text();
   assert.match(detail, /Bronze &lt;Raid&gt;/);
+  assert.match(detail, /3440 × 1440/);
   assert.match(detail, /FlareUI1:/);
   const sources = [...detail.matchAll(/<textarea[^>]*data-copy-source[^>]*>([^<]*)<\/textarea>/g)];
   assert.deepEqual(sources.map((match) => match[1]), [newProfile.get('code'), escapedLayout]);
@@ -209,19 +214,23 @@ test('Discord users can publish, search, edit, and delete their own profile', as
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), pixel);
   const results = await (await request('/profiles?q=bronze&category=raiding')).text();
   assert.match(results, /Bronze &lt;Raid&gt;/);
+  assert.match(results, /3440 × 1440/);
   assert.equal((await request(url + '/edit', { headers: { cookie: otherCookie } })).status, 404);
   assert.equal((await request(url + '/delete', { method: 'POST', headers: { origin, cookie: otherCookie } })).status, 404);
   assert.equal((await request(url + '/delete', { method: 'POST', headers: { origin: 'https://elsewhere.example', cookie } })).status, 403);
 
   const editor = await (await request(url + '/edit', { headers: { cookie } })).text();
   assert.ok(editor.includes(escapedLayout));
+  assert.match(editor, /name="resolution"[^>]*value="3440x1440"/);
   const changes = profileForm('Bronze Dungeon');
+  changes.set('resolution', '');
   changes.set('editModeCode', '');
   const edit = await request(url + '/edit', { ...options, body: changes });
   assert.equal(edit.status, 303);
   const edited = await (await request(url)).text();
   assert.match(edited, /Bronze Dungeon/);
   assert.doesNotMatch(edited, /Edit Mode/);
+  assert.doesNotMatch(edited, /3440 × 1440/);
   assert.equal(edited.match(/data-copy-source/g).length, 1);
   assert.equal((await request(url + '/image')).status, 200);
   assert.equal((await request(url + '/delete', options)).status, 303);

@@ -1,6 +1,12 @@
 import { escapeHtml, icon } from './html.js';
 import { maxCodeLength } from './profiles.js';
 
+const resolutions = [
+  '1280x720', '1280x800', '1366x768', '1600x900', '1920x1080', '1920x1200',
+  '2560x1080', '2560x1440', '2560x1600', '3440x1440', '3840x1600', '3840x2160',
+  '5120x1440', '5120x2880', '7680x4320',
+];
+
 const categoryIcons = {
   general: 'grid',
   leveling: 'map',
@@ -23,8 +29,11 @@ function dateLabel(date) {
   return dateFormat.format(new Date(date));
 }
 
-function categoryMark(category, label) {
-  return `<span class="profile-tag" data-category="${escapeHtml(category)}">${escapeHtml(label)}</span>`;
+function profileTags({ category, resolution }, label) {
+  return `<div class="profile-tags">
+    <span class="profile-tag" data-category="${escapeHtml(category)}">${escapeHtml(label)}</span>
+    ${resolution ? `<span class="profile-resolution">${escapeHtml(resolution.replace('x', ' × '))}</span>` : ''}
+  </div>`;
 }
 
 function profileCover(profile) {
@@ -42,7 +51,7 @@ function profileCard(profile, categoryLabel) {
   return `<article class="profile-card">
     ${profileCover(profile)}
     <div class="profile-card-body">
-      ${categoryMark(profile.category, categoryLabel)}
+      ${profileTags(profile, categoryLabel)}
       <h2><a href="${profilePath(profile)}">${escapeHtml(profile.title)}</a></h2>
       ${profile.description ? `<p>${escapeHtml(profile.description)}</p>` : ''}
       <div class="profile-card-meta">
@@ -111,7 +120,7 @@ export function galleryView({ result, query = '', category = '', sort = 'recent'
         <label class="profile-field gallery-search">
           <span>Search</span>
           <span class="gallery-search-input">${icon('search', 20)}
-            <input type="search" name="q" value="${escapeHtml(query)}" maxlength="120" placeholder="Profile name, author, or keyword">
+            <input type="search" name="q" value="${escapeHtml(query)}" maxlength="120" placeholder="Name, author, resolution, or keyword">
           </span>
         </label>
         <label class="profile-field"><span>Category</span>
@@ -174,7 +183,7 @@ export function profileView({ profile, categoryLabel = profile.category, user, s
     ${saved ? '<p class="profile-notice" role="status">Your profile has been saved.</p>' : ''}
     <header class="profile-detail-header">
       <div>
-        ${categoryMark(profile.category, categoryLabel)}
+        ${profileTags(profile, categoryLabel)}
         <h1>${escapeHtml(profile.title)}</h1>
         <p class="profile-byline">${icon('user', 17)} <span>${escapeHtml(profile.authorName)}</span>
           <span aria-hidden="true">·</span> <time datetime="${escapeHtml(profile.createdAt)}">${dateLabel(profile.createdAt)}</time>
@@ -214,13 +223,18 @@ export function profileFormView({ profile = null, values = profile ?? {}, catego
     <div class="profile-columns">
       <form class="profile-panel profile-form" method="post" action="${action}" enctype="multipart/form-data">
         ${error ? `<p class="profile-form-error" role="alert">${escapeHtml(error)}</p>` : ''}
+        <label class="profile-field"><span>Profile name</span>
+          <input required name="title" minlength="3" maxlength="80" placeholder="Example: Compact dungeon setup" value="${escapeHtml(values.title ?? '')}">
+        </label>
         <div class="profile-form-row">
-          <label class="profile-field"><span>Profile name</span>
-            <input required name="title" minlength="3" maxlength="80" placeholder="Example: Compact dungeon setup" value="${escapeHtml(values.title ?? '')}">
-          </label>
           <label class="profile-field"><span>Category</span>
             <select name="category" required>${categoryOptions(categories, values.category ?? 'general')}</select>
           </label>
+          <label class="profile-field"><span>Resolution <small>Optional</small></span>
+            <input name="resolution" list="resolutions" maxlength="32" placeholder="1920x1080" value="${escapeHtml(values.resolution ?? '')}" aria-describedby="resolution-help">
+            <small id="resolution-help">Choose or type your in-game resolution.</small>
+          </label>
+          <datalist id="resolutions">${resolutions.map(size => `<option value="${size}"></option>`).join('')}</datalist>
         </div>
         <label class="profile-field"><span>Description <small>Optional</small></span>
           <textarea name="description" rows="4" maxlength="1000" placeholder="What’s included, and who might find this useful?">${escapeHtml(values.description ?? '')}</textarea>

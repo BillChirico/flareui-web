@@ -26,6 +26,8 @@ The Discord authorization flow requests the `identify` scope. When both credenti
 
 In WoW: Forever, open `/fui` and choose **Profiles**, then **Export** under **Share Profile**. Publish the complete `FlareUI1:` string at `/profiles/new`. To use a shared profile, copy its import code and choose **Import** in the same section in game.
 
+Optionally choose or enter the in-game resolution used for the setup. It appears on the gallery card and profile page. Search for dimensions such as `2560x1440` to find matching setups.
+
 To include Blizzard’s bars and frames, use **Esc → Edit Mode → Layout → Share → Copy to Clipboard** and paste the result into the optional **Blizzard Edit Mode export code** field. Visitors can copy this code separately and use **Esc → Edit Mode → Layout → Import**. Clear the field when editing to remove the layout.
 
 The site validates the native FlareUI export envelope and checks the numeric header and `UIParent` anchor of an optional Edit Mode code. Screenshots are optional and support PNG, JPEG, and WebP up to 2 MiB. Profiles and screenshots persist in SQLite along with Discord sign-in sessions. Discord access tokens are used to look up account identity during sign-in and are kept out of the database.

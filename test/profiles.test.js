@@ -30,7 +30,7 @@ test('persists the normalized profile and cover across database connections', (t
   const first = new DatabaseSync(path);
   const saved = createProfileStore(first).create(owner, {
     ...fields, title: ' Raid HUD ', description: ' Made for healing  ', code: `\n${code}\n`,
-    editModeCode: ` ${editModeCode}\n`, image: { type: 'image/png', bytes: png },
+    resolution: ' 3440 × 1440 ', editModeCode: ` ${editModeCode}\n`, image: { type: 'image/png', bytes: png },
   });
   first.close();
   const second = new DatabaseSync(path);
@@ -41,6 +41,7 @@ test('persists the normalized profile and cover across database connections', (t
     assert.equal(loaded.title, 'Raid HUD');
     assert.equal(loaded.description, 'Made for healing');
     assert.equal(loaded.code, code);
+    assert.equal(loaded.resolution, '3440x1440');
     assert.equal(loaded.editModeCode, editModeCode);
     assert.equal(loaded.authorName, 'Éclat');
     assert.equal(loaded.hasImage, true);
@@ -63,6 +64,22 @@ test('upgrades existing profiles and lets owners add, retain, or clear an Edit M
   assert.equal(store.update(id, visitor.id, { ...fields, editModeCode: '' }), null);
   assert.equal(store.update(id, owner.id, fields).editModeCode, editModeCode);
   assert.equal(store.update(id, owner.id, { ...fields, editModeCode: '  ' }).editModeCode, '');
+});
+
+test('upgrades profiles without losing layouts and supports custom resolutions and clearing', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const { id } = createProfileStore(db).create(owner, { ...fields, editModeCode });
+  db.exec('ALTER TABLE profiles DROP COLUMN resolution');
+  const store = createProfileStore(db);
+  assert.equal(store.get(id).resolution, '');
+  assert.equal(store.list({ query: '3024x1964' }).total, 0);
+  const updated = store.update(id, owner.id, { ...fields, resolution: '3024 X 1964' });
+  assert.equal(updated.editModeCode, editModeCode);
+  assert.equal(updated.resolution, '3024x1964');
+  assert.equal(store.list({ query: '3024 × 1964' }).profiles[0].resolution, '3024x1964');
+  assert.equal(store.update(id, owner.id, fields).resolution, '3024x1964');
+  assert.equal(store.update(id, owner.id, { ...fields, resolution: ' ' }).resolution, '');
 });
 
 test('shows public profile metadata with category, literal text, and ownership filters', (t) => {
@@ -114,6 +131,8 @@ test('rejects malformed input, mislabeled images, and out-of-bounds metadata', (
   for (const patch of [
     { title: 'ok' }, { title: 'x'.repeat(81) }, { description: 'x'.repeat(1001) },
     { category: 'bad' }, { code: 'Other1:AAAA' }, { code: 'FlareUI1:AAAA' },
+    { resolution: '0x1080' }, { resolution: '1920' }, { resolution: '1920x1080<script>' },
+    { resolution: '123456x1080' }, { resolution: '1920x000' },
     { code: `FlareUI1:${'A'.repeat(256 * 1024)}` },
     { editModeCode: code }, { editModeCode: '5 0 59 incomplete' },
     { editModeCode: editModeCode + '\0' }, { editModeCode: editModeCode.repeat(6000) },

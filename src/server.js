@@ -118,8 +118,10 @@ async function readProfileForm(req, origin) {
     const value = data.get(name);
     fields[name] = typeof value === 'string' ? value : '';
   }
-  const editModeCode = data.get('editModeCode');
-  if (typeof editModeCode === 'string') fields.editModeCode = editModeCode;
+  for (const name of ['editModeCode', 'resolution']) {
+    const value = data.get(name);
+    if (typeof value === 'string') fields[name] = value;
+  }
   const photo = data.get('screenshot');
   if (photo instanceof File && photo.size > 0) {
     fields.image = { type: photo.type, bytes: Buffer.from(await photo.arrayBuffer()) };
@@ -272,6 +274,7 @@ export function createServer({
           title: values.title.slice(0, 80),
           description: values.description.slice(0, 1000),
           category: values.category,
+          resolution: values.resolution?.slice(0, 32) ?? profile?.resolution,
           code: values.code.slice(0, maxCodeLength),
           editModeCode: values.editModeCode?.slice(0, maxCodeLength) ?? profile?.editModeCode,
           removeImage: values.removeImage,
