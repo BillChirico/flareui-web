@@ -22,6 +22,14 @@ Open [http://localhost:3000](http://localhost:3000). The database is created at 
 
 The Discord authorization flow requests the `identify` scope. When both credentials are blank, visitors can still read the site and use the public gallery.
 
+## Site names and moderation
+
+Members choose a site name before they share a profile. The site never shows their Discord name. Site names are unique, and names such as `Malkkav` and `FlareUI` are reserved for moderators.
+
+Set `ADMIN_DISCORD_IDS` to the Discord user IDs of the moderators, separated by commas. Moderators get a **Moderation** link in the header, where they can review reports and lift bans. On any profile they can delete it, or ban its author, which also permanently deletes everything that author has shared.
+
+Members can share 5 new profiles in 24 hours and 30 in total. Change `profileLimits` in `src/community.js` to adjust this. Moderators have no limit.
+
 ## Profile sharing
 
 In WoW: Forever, open `/fui` and choose **Profiles**, then **Export** under **Share Profile**. Publish the complete `FlareUI1:` string at `/profiles/new`. To use a shared profile, copy its import code and choose **Import** in the same section in game.
@@ -44,4 +52,4 @@ npm test
 
 Tests use temporary SQLite databases, loopback HTTP, and a simulated Discord provider. Validating production sign-in requires your Discord application and callback URL.
 
-Flare artwork is by Clari Turela. In-game imagery is drawn from the FlareUI addon's tour assets and [CurseForge gallery](https://www.curseforge.com/wow/addons/flareui/gallery). Hover previews are animated WebP excerpts of the gallery GIFs. The Edit Mode GIF also supplies close-ups for the Action Bars, Chat, and Damage Meter cards. Marcellus is distributed under the [SIL Open Font License](public/assets/font-license.txt).
+Flare artwork is by Clari Turela. In-game imagery is drawn from the FlareUI addon's tour assets and [CurseForge gallery](https://www.curseforge.com/wow/addons/flareui/gallery). Hover previews are animated WebP excerpts of the gallery GIFs. The slideshow uses captures by Malkkav and the before and after GIF from the gallery. The Action Bars, Chat, and Damage Meter stills are cut from captures by Malkkav. `social.webp` is the picture shown when a link to the site is shared. Marcellus is distributed under the [SIL Open Font License](public/assets/font-license.txt).

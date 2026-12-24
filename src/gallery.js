@@ -1,3 +1,4 @@
+import { profileLimits } from './community.js';
 import { escapeHtml, icon } from './html.js';
 import { maxCodeLength } from './profiles.js';
 
@@ -98,6 +99,53 @@ function emptyGallery({ filtered, mine, path }) {
   </div>`;
 }
 
+export function accountView({ user, next = '/profiles/mine', name = user.name, error = '' }) {
+  return `<div class="wrap profile-page profile-editor">
+    <a class="profile-back" href="/profiles">${icon('chevron-left', 17)} Community profiles</a>
+    <header class="profile-detail-header">
+      <div>
+        <h1>${user.name ? 'Change your site name' : 'Choose a site name'}</h1>
+        <p class="muted">This name appears on the profiles you share. Your Discord name isn’t shown.</p>
+      </div>
+    </header>
+    <form class="profile-panel profile-form account-form" method="post" action="/account?next=${encodeURIComponent(next)}">
+      ${error ? `<p class="profile-form-error" role="alert">${escapeHtml(error)}</p>` : ''}
+      <label class="profile-field"><span>Site name</span>
+        <input required name="name" minlength="2" maxlength="32" autocomplete="nickname" value="${escapeHtml(name)}">
+        <small>2 to 32 characters. Changing it also updates the profiles you’ve already shared.</small>
+      </label>
+      <div class="profile-form-actions"><button type="submit" class="button button-primary">Save name</button></div>
+    </form>
+  </div>`;
+}
+
+export function adminView({ reports, banned }) {
+  const byProfile = Map.groupBy(reports, ({ profileId }) => profileId);
+  const reported = [...byProfile].map(([id, entries]) => `<li class="profile-panel">
+      <h3><a href="/profiles/${encodeURIComponent(id)}">${escapeHtml(entries[0].title)}</a></h3>
+      <p class="muted">Shared by ${escapeHtml(entries[0].authorName)}</p>
+      <ul>${entries.map((entry) => `<li>${escapeHtml(entry.reason)} <time datetime="${escapeHtml(entry.createdAt)}">${dateLabel(entry.createdAt)}</time></li>`).join('')}</ul>
+      <form method="post" action="/admin/dismiss"><input type="hidden" name="id" value="${escapeHtml(id)}">
+        <button type="submit" class="button button-secondary">Dismiss reports</button></form>
+    </li>`).join('');
+  const members = banned.map((member) => `<li class="profile-panel">
+      <h3>${escapeHtml(member.name)}</h3>
+      <p class="muted">Discord ID ${escapeHtml(member.id)}, banned ${dateLabel(member.bannedAt)}</p>
+      <form method="post" action="/admin/unban"><input type="hidden" name="id" value="${escapeHtml(member.id)}">
+        <button type="submit" class="button button-secondary">Lift ban</button></form>
+    </li>`).join('');
+  return `<div class="wrap profile-page profile-editor">
+    <header class="profile-detail-header"><div>
+      <h1>Moderation</h1>
+      <p class="muted">Open a reported profile to delete it or ban its author.</p>
+    </div></header>
+    <section class="admin-section"><h2>Reported profiles</h2>
+      ${reported ? `<ul class="admin-list">${reported}</ul>` : '<p class="muted">No open reports.</p>'}</section>
+    <section class="admin-section"><h2>Banned members</h2>
+      ${members ? `<ul class="admin-list">${members}</ul>` : '<p class="muted">Nobody is banned.</p>'}</section>
+  </div>`;
+}
+
 export function galleryView({ result, query = '', category = '', sort = 'recent', categories, mine = false }) {
   const path = mine ? '/profiles/mine' : '/profiles';
   const filtered = Boolean(query || category);
@@ -110,7 +158,7 @@ export function galleryView({ result, query = '', category = '', sort = 'recent'
         <div>
           ${mine ? `<a class="profile-back" href="/profiles">${icon('chevron-left', 17)} Community profiles</a>` : '<p class="eyebrow">WORLD OF WARCRAFT: FOREVER</p>'}
           <h1>${mine ? 'My profiles' : 'Community profiles'}</h1>
-          <p>${mine ? 'See and manage the setups you’ve shared.' : 'Browse setups from other players and import the parts you like into FlareUI.'}</p>
+          <p>${mine ? 'See and manage the setups you’ve shared. <a class="text-link" href="/account">Change site name</a>' : 'Browse setups from other players and import the parts you like into FlareUI.'}</p>
         </div>
         <a class="button button-primary" href="/profiles/new">${icon('plus', 20)} Share a profile</a>
       </div>
@@ -174,13 +222,15 @@ function importInstructions(profile) {
   </section>` : ''}`;
 }
 
-export function profileView({ profile, categoryLabel = profile.category, user, saved = false }) {
+export function profileView({ profile, categoryLabel = profile.category, user, saved = false, reported = false }) {
   const path = profilePath(profile);
   const owner = user?.id === profile.authorId;
+  const moderator = Boolean(user?.admin && !owner);
 
   return `<div class="wrap profile-page profile-detail">
     <a class="profile-back" href="/profiles">${icon('chevron-left', 17)} Community profiles</a>
     ${saved ? '<p class="profile-notice" role="status">Your profile has been saved.</p>' : ''}
+    ${reported ? '<p class="profile-notice" role="status">Thanks. Your report has been sent.</p>' : ''}
     <header class="profile-detail-header">
       <div>
         ${profileTags(profile, categoryLabel)}
@@ -198,7 +248,24 @@ export function profileView({ profile, categoryLabel = profile.category, user, s
       </div>
       <div class="profile-panel profile-imports">${importInstructions(profile)}</div>
     </div>
-    ${owner ? `<details class="profile-delete">
+    ${user ? '' : '<p class="profile-report-note"><a class="text-link" href="/login?next=%2Fprofiles">Sign in to report this profile</a></p>'}
+    ${user && !owner && !user.banned ? `<details class="profile-delete">
+      <summary>Report profile</summary>
+      <form class="profile-form account-form" method="post" action="${path}/report">
+        <label class="profile-field"><span>What’s wrong with it?</span>
+          <textarea required name="reason" rows="3" minlength="3" maxlength="500"></textarea>
+        </label>
+        <div><button type="submit" class="button button-secondary">Send report</button></div>
+      </form>
+    </details>` : ''}
+    ${moderator ? `<details class="profile-delete">
+      <summary>Ban author</summary>
+      <form method="post" action="${path}/ban">
+        <p>Ban ${escapeHtml(profile.authorName)} and permanently delete every profile they’ve shared?</p>
+        <button type="submit" class="button button-danger">Ban and delete all</button>
+      </form>
+    </details>` : ''}
+    ${owner || moderator ? `<details class="profile-delete">
       <summary>Delete profile</summary>
       <form method="post" action="${path}/delete">
         <p>Remove this profile from the public gallery?</p>
@@ -263,7 +330,7 @@ export function profileFormView({ profile = null, values = profile ?? {}, catego
           <li>Open <strong>Profiles</strong> and choose <strong>Export</strong> in the <strong>Share Profile</strong> section.</li>
           <li>Copy the full code beginning with <code>FlareUI1:</code> and paste it into the form.</li>
         </ol>
-        <p class="profile-publish-note">Your profile, export codes, screenshot, and Discord display name will be public.</p>
+        <p class="profile-publish-note">Your profile, export codes, screenshot, and site name will be public. You can share ${profileLimits.perDay} new profiles a day, up to ${profileLimits.total} in total.</p>
       </aside>
     </div>
   </div>`;

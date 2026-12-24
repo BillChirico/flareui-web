@@ -67,3 +67,59 @@ for (const target of document.querySelectorAll('[data-motion-src]')) {
   target.addEventListener('pointercancel', hideAnimation);
   hoverMotion.addEventListener('change', hideAnimation);
 }
+
+const slides = [...document.querySelectorAll('[data-slides] img')];
+const slideControls = document.querySelector('[data-slide-controls]');
+
+if (slides.length > 1 && slideControls) {
+  const preview = slideControls.closest('figure');
+  const caption = document.querySelector('[data-slide-caption]');
+  const dots = [...slideControls.querySelectorAll('[data-slide-to]')];
+  const toggle = slideControls.querySelector('[data-slide-toggle]');
+  let current = 0;
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let timer;
+
+  function schedule() {
+    clearTimeout(timer);
+    // Moving pictures stay up long enough to play through.
+    if (playing) timer = setTimeout(advance, slides[current].dataset.seconds * 1000);
+  }
+
+  function show(index) {
+    current = index;
+    slides.forEach((slide, position) => {
+      slide.classList.toggle('is-active', position === index);
+      if (position === index) slide.removeAttribute('aria-hidden');
+      else slide.setAttribute('aria-hidden', 'true');
+    });
+    dots.forEach((dot, position) => {
+      if (position === index) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
+    });
+    caption.textContent = slides[index].dataset.caption;
+    schedule();
+  }
+
+  // Hold the picture while someone is looking at it closely or using the controls.
+  function advance() {
+    if (document.hidden || preview.matches(':hover, :focus-within')) schedule();
+    else show((current + 1) % slides.length);
+  }
+
+  function setPlaying(value) {
+    playing = value;
+    toggle.setAttribute('aria-label', playing ? 'Pause slideshow' : 'Play slideshow');
+    toggle.querySelector('[data-when="playing"]').hidden = !playing;
+    toggle.querySelector('[data-when="paused"]').hidden = playing;
+    schedule();
+  }
+
+  dots.forEach((dot, index) => dot.addEventListener('click', () => {
+    show(index);
+    setPlaying(false);
+  }));
+  toggle.addEventListener('click', () => setPlaying(!playing));
+  slideControls.hidden = false;
+  setPlaying(playing);
+}
