@@ -55,6 +55,20 @@ test('the landing page, public gallery, and missing pages work with Discord unco
   assert.equal((await request('/profiles/new')).headers.get('location'), '/login?next=%2Fprofiles%2Fnew');
 });
 
+test('Get Started offers iTell separately from the FlareUI setup steps', async (t) => {
+  const request = await fixture(t);
+  const home = await (await request('/')).text();
+  const setup = home.split('id="install"')[1].split('</section>')[0];
+  const [steps, optional] = setup.split('</ol>');
+  assert.doesNotMatch(steps, /itell/i);
+  assert.match(optional, /Optional addon/);
+  assert.match(optional, />iTell<\/h3>/);
+  assert.ok(optional.includes('href="https://www.curseforge.com/wow/addons/itell"'));
+  assert.ok(optional.includes('href="https://github.com/BillChirico/iTell"'));
+  assert.match(optional, /src="\/assets\/itell.png"/);
+  assert.equal((await request('/assets/itell.png')).headers.get('content-type'), 'image/png');
+});
+
 test('the shared footer links to FlareUI’s Patreon and Ko-fi', async (t) => {
   const request = await fixture(t);
   for (const path of ['/', '/profiles']) {

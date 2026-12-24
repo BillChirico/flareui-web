@@ -2,6 +2,8 @@ const links = {
   curseforge: 'https://www.curseforge.com/wow/addons/flareui',
   wago: 'https://addons.wago.io/addons/flareui',
   github: 'https://github.com/malkkav/FlareUI',
+  itellCurseforge: 'https://www.curseforge.com/wow/addons/itell',
+  itellGithub: 'https://github.com/BillChirico/iTell',
   discord: 'https://discord.com/invite/x4ugMQwMCR',
   patreon: 'https://www.patreon.com/malkkav',
   kofi: 'https://ko-fi.com/malkkav',
@@ -178,6 +180,18 @@ export function homeView() {
       <li><h3>Open the settings</h3><p>Log in and type <code>/fui</code>. Turn on the modules you’d like to use.</p></li>
       <li><h3>Make it yours</h3><p>Move frames in Blizzard’s Edit Mode or <a href="/profiles">import a community profile</a>.</p></li>
     </ol>
+    <aside class="optional-addon" id="itell" aria-labelledby="itell-title">
+      <img src="/assets/itell.png" alt="" width="84" height="84" loading="lazy">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-mark"></span> Optional addon</p>
+        <h3 id="itell-title">iTell</h3>
+        <p>Keep character and Battle.net whispers in one window. Search past messages or switch chats without losing your draft.</p>
+      </div>
+      <div class="addon-links">
+        <a class="button button-secondary" href="${links.itellCurseforge}">Get iTell on CurseForge ${icon('arrow-up-right', 16)}</a>
+        <a class="text-link" href="${links.itellGithub}">${icon('github', 17)} iTell on GitHub</a>
+      </div>
+    </aside>
   </div>
 </section>`;
 }

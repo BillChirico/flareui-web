@@ -2,6 +2,8 @@
 
 A website for the [FlareUI addon](https://github.com/malkkav/FlareUI) and a public profile gallery for World of Warcraft: Forever. Visitors can browse and copy profiles. Players who sign in with Discord can publish a FlareUI export, attach a screenshot, and edit or delete their own submissions.
 
+The homepage lists [iTell](https://www.curseforge.com/wow/addons/itell) as an optional whisper addon below the FlareUI setup steps. The [iTell logo](https://github.com/BillChirico/iTell/blob/main/media/Logo.png) is served locally under the [MIT license](LICENSE).
+
 ## Run locally
 
 Use Node.js 24 or newer. The site uses Node’s built-in HTTP server, SQLite, and test runner. There are no packages to install.
